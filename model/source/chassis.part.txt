@@ -4,18 +4,18 @@ part "Шасі модуля подачі" {
   color "#d8d4ca"
   made by print
   or made by print(process: "SLS"), material "PA12"
-  param lane: length = 15 mm "Відстань каналу від центру"
+  param lane: length = 25 mm "Відстань каналу від центру"
   param fil_z: length = 40 mm "Висота філаменту"
-  sketch floor_plan on xy { outline = polygon([[-58 mm, -4 mm], [-58 mm, -84 mm], [-52 mm, -92 mm], [-52 mm, -104 mm], [-27 mm, -168 mm], [-27 mm, -220 mm], [27 mm, -220 mm], [27 mm, -168 mm], [52 mm, -104 mm], [52 mm, -92 mm], [58 mm, -84 mm], [58 mm, -4 mm]], corner: [4 mm, 3 mm, 3 mm, 10 mm, 24 mm, 10 mm, 10 mm, 24 mm, 10 mm, 3 mm, 3 mm, 4 mm]) }
+  sketch floor_plan on xy { outline = polygon([[-66 mm, -4 mm], [-66 mm, -76 mm], [-52 mm, -90 mm], [-52 mm, -104 mm], [-27 mm, -168 mm], [-27 mm, -220 mm], [27 mm, -220 mm], [27 mm, -168 mm], [52 mm, -104 mm], [52 mm, -90 mm], [66 mm, -76 mm], [66 mm, -4 mm]], corner: [4 mm, 3 mm, 3 mm, 10 mm, 24 mm, 10 mm, 10 mm, 24 mm, 10 mm, 3 mm, 3 mm, 4 mm]) }
   floor = extrude(floor_plan, 4 mm)
   // Задня плита входу
-  sketch back_plan on xz(4 mm) { outline = rect(43 mm, 46.5 mm, center: [0, 23.25 mm], corner: [0, 0, 3 mm, 3 mm]) }
+  sketch back_plan on xz(4 mm) { outline = rect(63 mm, 46.5 mm, center: [0, 23.25 mm], corner: [0, 0, 3 mm, 3 mm]) }
   back_plate = extrude(back_plan, 3 mm)
   // Вхідний блок веде філамент до трубки PTFE, а вона до екструдера
-  sketch inlet_plan on xz(4 mm) { outline = rect(37 mm, 45 mm, center: [0, 22.5 mm]) }
+  sketch inlet_plan on xz(4 mm) { outline = rect(57 mm, 45 mm, center: [0, 22.5 mm]) }
   inlet_block = extrude(inlet_plan, 22 mm)
   // Підставка під тримачі екструдерів
-  sketch pedestal_plan on xy { outline = rect(40 mm, 25 mm, center: [0, -65.5 mm], corner: 2 mm) }
+  sketch pedestal_plan on xy { pads = rect(21.4 mm, 41 mm, center: [lane + 5.4 mm, -54.5 mm], corner: 2 mm) + rect(21.4 mm, 41 mm, center: [5.4 mm - lane, -54.5 mm], corner: 2 mm) }
   pedestal = extrude(pedestal_plan, 14.7 mm)
   // Опори Y-з'єднувача
   sketch post_plan on xy { posts = circle(d: 8 mm, center: [0, -91 mm]) + circle(d: 8 mm, center: [12 mm, -157 mm]) + circle(d: 8 mm, center: [-12 mm, -157 mm]) }
@@ -36,14 +36,14 @@ part "Шасі модуля подачі" {
   tube_seats = cut(along: [[lane, -27 mm, fil_z], [lane, -23.4 mm, fil_z]], d: 4.2 mm)
   tube_seats_l = cut(along: [[-lane, -27 mm, fil_z], [-lane, -23.4 mm, fil_z]], d: 4.2 mm)
   // Гнізда мікроперемикачів наявності філаменту
-  sketch sw_plan on yz(24 mm) { pocket = rect(14 mm, 7 mm, center: [-15.5 mm, 30.5 mm]) }
+  sketch sw_plan on yz(34 mm) { pocket = rect(14 mm, 7 mm, center: [-15.5 mm, 30.5 mm]) }
   switch_right = cut(sw_plan, depth: 12.5 mm)
-  sketch sw_plan_l on yz(-11.5 mm) { pocket = rect(14 mm, 7 mm, center: [-15.5 mm, 30.5 mm]) }
+  sketch sw_plan_l on yz(-21.5 mm) { pocket = rect(14 mm, 7 mm, center: [-15.5 mm, 30.5 mm]) }
   switch_left = cut(sw_plan_l, depth: 12.5 mm)
   // Вузькі прорізи: пелюстка дістає нитку, а кінчик нитки в них не падає
-  sketch slit_r on yz(15.8 mm) { slit = rect(12 mm, 8 mm, center: [-16 mm, 36 mm]) }
+  sketch slit_r on yz(25.8 mm) { slit = rect(12 mm, 8 mm, center: [-16 mm, 36 mm]) }
   slit_right = cut(slit_r, depth: 1.6 mm)
-  sketch slit_l on yz(-14.2 mm) { slit = rect(12 mm, 8 mm, center: [-16 mm, 36 mm]) }
+  sketch slit_l on yz(-24.2 mm) { slit = rect(12 mm, 8 mm, center: [-16 mm, 36 mm]) }
   slit_left = cut(slit_l, depth: 1.6 mm)
   // Бокова панель: живлення, сигнал до принтера, Type-C і кнопка BOOT, подалі від входів нитки
   frame port = place(origin: [41.453 mm, -131 mm, 0], z: [0.9315, -0.3639, 0], x: [0.3639, 0.9315, 0])
@@ -69,10 +69,8 @@ part "Шасі модуля подачі" {
   rod_sockets = hole(nose_block.start, at: [[-10 mm, fil_z], [10 mm, fil_z]], d: 4.1 mm, depth: 5 mm)
   tapped = hole(merger_posts.top, at: [[0, -91 mm], [12 mm, -157 mm], [-12 mm, -157 mm]], d: 2.8 mm, depth: 14 mm)
   pcb_taps = hole(pcb_posts.top, at: [[-19 mm, -109 mm], [19 mm, -109 mm], [-19 mm, -148 mm], [19 mm, -148 mm]], d: 2.5 mm, depth: 7 mm)
-  floor_screws = hole(floor.bottom, at: [[35 mm, 14 mm], [-35 mm, 14 mm], [46 mm, 107 mm], [-46 mm, 107 mm], [20.5 mm, 206 mm], [-20.5 mm, 206 mm]], d: 3.4 mm, countersink_d: 6.6 mm)
-  bracket_screws = hole(floor.bottom, at: [[6 mm, 57 mm], [-6 mm, 57 mm], [6 mm, 72 mm], [-6 mm, 72 mm]], d: 3.4 mm, countersink_d: 6.6 mm)
-  // Отвір під шестигранник: гвинт притиску екструдера A дивиться вниз
-  key_hole = cut(along: [[-14.5 mm, -44.85 mm, -1 mm], [-14.5 mm, -44.85 mm, 5 mm]], d: 8 mm)
+  floor_screws = hole(floor.bottom, at: [[46 mm, 14 mm], [-46 mm, 14 mm], [46 mm, 107 mm], [-46 mm, 107 mm], [20.5 mm, 206 mm], [-20.5 mm, 206 mm]], d: 3.4 mm, countersink_d: 6.6 mm)
+  bracket_screws = hole(floor.bottom, at: [[lane - 1.5 mm, 65 mm], [lane - 1.5 mm, 40 mm], [lane + 11.5 mm, 42 mm], [-lane - 1.5 mm, 65 mm], [-lane - 1.5 mm, 40 mm], [11.5 mm - lane, 42 mm]], d: 3.4 mm, countersink_d: 6.6 mm)
   frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
   check min_wall >= 1.2 mm
 }

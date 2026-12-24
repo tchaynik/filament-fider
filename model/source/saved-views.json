@@ -1,1 +1,1 @@
-{"views": [{"name": "Розріз зверху", "look": "top", "section": {"axis": "z", "at": 0.1363}}, {"name": "Розріз каналу B", "look": "right", "section": {"axis": "x", "at": 0.5636}}, {"name": "Рознесено", "explode": 0.6}]}
+{"views": [{"name": "Розріз зверху", "look": "top", "section": {"axis": "z", "at": 0.1363}}, {"name": "Розріз каналу B", "look": "right", "section": {"axis": "x", "at": 0.6059}}, {"name": "Рознесено", "explode": 0.6}]}

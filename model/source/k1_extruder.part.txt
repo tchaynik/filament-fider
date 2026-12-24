@@ -25,5 +25,8 @@ part "Екструдер K1 з мотором" {
   screw_a = cut(along: [[13.1 mm, 10.3 mm, 10 mm], [20 mm, 10.3 mm, 10 mm]], d: 2.5 mm)
   screw_b = cut(along: [[13.1 mm, 10.3 mm, 30 mm], [20 mm, 10.3 mm, 30 mm]], d: 2.5 mm)
   screw_c = cut(along: [[-20 mm, 10.3 mm, 10 mm], [-13.1 mm, 10.3 mm, 10 mm]], d: 2.5 mm)
+  // Два отвори M3 на торці виходу
+  face_a = cut(along: [[10 mm, 10.3 mm, -1 mm], [10 mm, 10.3 mm, 6 mm]], d: 2.5 mm)
+  face_b = cut(along: [[-10 mm, 10.3 mm, -1 mm], [-10 mm, 10.3 mm, 6 mm]], d: 2.5 mm)
   frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
 }

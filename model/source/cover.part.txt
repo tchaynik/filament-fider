@@ -23,7 +23,7 @@ part "Кришка модуля подачі" {
   post_taps = hole(tall_posts.start, at: [[46 mm, 107 mm], [-46 mm, 107 mm]], d: 2.8 mm, depth: 14 mm)
   nose_taps = hole(nose_posts.start, at: [[20.8 mm, 206 mm], [-20.8 mm, 206 mm]], d: 2.8 mm, depth: 14 mm)
   // Вікно для Y-з'єднувача й дротів моторів, виріз для носа
-  sketch back_cut on xz(90 mm) { doorway = rect(50 mm, 24 mm, center: [0, 34.5 mm], corner: 3 mm) }
+  sketch back_cut on xz(90 mm) { doorway = rect(66 mm, 24 mm, center: [0, 34.5 mm], corner: 3 mm) }
   back_openings = cut(back_cut, depth: 10 mm)
   sketch front_cut on xz(225 mm) { doorway = rect(28.6 mm, 48.8 mm, center: [0, 24.4 mm], corner: [0, 0, 3 mm, 3 mm]) }
   front_opening = cut(front_cut, depth: 12 mm)
@@ -32,9 +32,9 @@ part "Кришка модуля подачі" {
   sketch port_cut on port { doorway = rect(38.8 mm, 45.4 mm, center: [0, 22.7 mm], corner: [0, 0, 3 mm, 3 mm]) }
   port_opening = cut(port_cut, depth: 10 mm)
   // Кнопки каналів A і B
-  key_holes = hole(body.top, at: [[30 mm, -98 mm], [-30 mm, -98 mm]], d: 16.6 mm)
+  key_holes = hole(body.top, at: [[25 mm, -98 mm], [-25 mm, -98 mm]], d: 16.6 mm)
   // Позначки каналів
-  sketch marks on body.top { a = text("A", height: 7 mm, font: bold, at: [-30 mm, -117 mm], align: center) + text("B", height: 7 mm, font: bold, at: [30 mm, -117 mm], align: center) }
+  sketch marks on body.top { a = text("A", height: 7 mm, font: bold, at: [-25 mm, -117 mm], align: center) + text("B", height: 7 mm, font: bold, at: [25 mm, -117 mm], align: center) }
   letters = cut(marks, depth: 0.6 mm)
   frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
 }
