@@ -12,8 +12,11 @@
 
 struct Snapshot {
   float pos, speed, fed, hallRear, hallFront;
-  bool posOk, filament, driver, button, wifi;
+  bool posOk, filament, driver, button;
+  Wifi wifi;
 };
+
+struct WifiInfo { Wifi mode; const char *ssid, *address; bool client; };
 
 template <class Board>
 class Shell {
@@ -21,6 +24,8 @@ class Shell {
   static const uint32_t PING_MS = 2000;  // у режимі json ручна подача зупиняється, якщо стільки немає жодного рядка
 
   Shell(Board& b, Feeder& f, Config& c) : b_(b), f_(f), c_(c) {}
+
+  void setJson() { json_ = true; }
 
   void put(char c) {
     if (!line_.put(c)) return;
@@ -32,11 +37,12 @@ class Shell {
   // Викликати щоциклу.
   void tick() {
     uint32_t now = b_.ms();
-    bool lost = !b_.linked() || (json_ && now - heard_ > PING_MS);
+    bool lost = !b_.linked() || ((json_ || !b_.streams()) && now - heard_ > PING_MS);
     if (f_.state == State::Manual && mine_ && lost) {
       f_.stop();
       event("link_lost", "зв'язок зник, ручну подачу зупинено");
     }
+    if (f_.state != State::Manual) mine_ = false;
     if (f_.state != last_) { last_ = f_.state; event("state", name(last_)); }
     if (f_.moveEnd != end_) {
       end_ = f_.moveEnd;
@@ -129,14 +135,14 @@ class Shell {
     beginData();
     if (json_) {
       fields(s);
-      out(",\"move\":\"%s\",\"button\":%d,\"wifi\":%d,\"driver_trouble\":\"%s\"", text(f_.moveEnd), s.button, s.wifi, okReg ? b_.trouble(v) : "");
+      out(",\"move\":\"%s\",\"move_ok\":%d,\"button\":%d,\"wifi\":\"%s\",\"driver_trouble\":\"%s\"", text(f_.moveEnd), f_.moveEnd == MoveEnd::Ok, s.button, name(s.wifi), okReg ? b_.trouble(v) : "");
     } else {
       out("Стан:       %s\nНитка:      %s\n", name(f_.state), s.filament ? "є" : "немає");
       out("Каретка:    %.0f%%%s, датчики %.3f / %.3f В\n", s.pos * 100, s.posOk ? "" : " (магніта не видно)", s.hallRear, s.hallFront);
       out("Швидкість:  %.1f мм/с, подано %.1f мм\n", s.speed, s.fed);
       if (f_.moveEnd != MoveEnd::None) out("Ручна подача: %s\n", text(f_.moveEnd));
       out("Драйвер:    %s%s%s\n", s.driver ? "відповідає" : "не відповідає", okReg && *b_.trouble(v) ? ", " : "", okReg ? b_.trouble(v) : "");
-      out("Кнопка: %d, Wi-Fi: %d, працює %lu с\n", s.button, s.wifi, (unsigned long)(b_.ms() / 1000));
+      out("Кнопка: %d, Wi-Fi: %s, працює %lu с\n", s.button, name(s.wifi), (unsigned long)(b_.ms() / 1000));
     }
     endData();
   }
@@ -169,6 +175,7 @@ class Shell {
       case Op::Status: return status();
       case Op::Watch:
       case Op::Plot:
+        if (!b_.streams()) return reply("потік є лише через USB, тут питайте status");
         plot_ = r.op == Op::Plot && r.a > 0;
         period_ = (uint32_t)r.a;
         return reply();
@@ -228,7 +235,19 @@ class Shell {
         else out("SG_RESULT %d (менше означає більше навантаження), струм %d з 31\n", sg, cs);
         return endData();
       }
-      case Op::Wifi: b_.wifi(r.what); return reply();
+      case Op::Wifi: {
+        if (r.what != 'i') { b_.wifi(r); return reply(); }
+        WifiInfo i = b_.wifiInfo();
+        beginData();
+        if (json_) {
+          out("\"mode\":\"%s\",\"client\":%d,\"address\":\"%s\",\"ssid\":\"", name(i.mode), i.client, i.address);
+          for (const char* p = i.ssid; *p; p++) out(*p == '"' || *p == '\\' ? "\\%c" : "%c", *p);
+          out("\"");
+        } else {
+          out("Зараз: %s%s%s\nЗбережено: %s «%s»\n", name(i.mode), *i.address ? ", http://" : "", i.address, i.client ? "під'єднуватись до" : "точка доступу", i.ssid);
+        }
+        return endData();
+      }
     }
   }
 };

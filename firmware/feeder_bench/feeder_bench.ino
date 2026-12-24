@@ -26,8 +26,10 @@ Preferences store;
 hw_timer_t* timer;
 bool driverOk = false;
 Config config;
+NetConfig net;
 bool newDriver = false;  // струм, напрямок і режим міняємо лише на стоячому моторі
 bool toPage = false;   // сторінці Wi-Fi потрібна свіжа копія налаштувань
+bool netUnsaved = false, netToWeb = false;
 bool unsaved = false;  // у пам'ять пишемо лише коли мотор стоїть, бо запис гальмує кроки
 
 // Кроки рахує переривання, тому швидкість не залежить від решти програми.
@@ -77,11 +79,20 @@ void applyDriver() {
 
 void load() {
   for (const Field& f : FIELDS) f.at(config) = store.getFloat(f.key, f.at(config));
+  char ssid[33], pass[64];
+  if (store.getString("wssid", ssid, sizeof ssid) && store.getString("wpass", pass, sizeof pass)) setNet(net, store.getBool("wclient"), ssid, pass);
 }
 
 void saveAll() {
   for (const Field& f : FIELDS) store.putFloat(f.key, f.at(config));
   unsaved = false;
+}
+
+void saveNet() {
+  store.putBool("wclient", net.client);
+  store.putString("wssid", net.ssid);
+  store.putString("wpass", net.pass);
+  netUnsaved = false;
 }
 
 // Налаштування змінились не зі сторінки Wi-Fi.
@@ -102,21 +113,43 @@ bool calibrate(char c) {
   return true;
 }
 
-// Залізо для команд, що приходять через USB.
-struct Usb {
+Wifi wifiMode = Wifi::Off;
+char wifiAddress[16] = "";
+
+// Залізо для команд, спільне для USB та HTTP.
+struct Hardware {
   uint32_t ms() { return millis(); }
-  void write(const char* s) { Serial.write((const uint8_t*)s, strlen(s)); }
-  int room() { return Serial.availableForWrite(); }
-  bool linked() { return Serial; }
   Snapshot snapshot() { return now; }
   bool reg(uint8_t a, uint32_t& v) { return tmc::read(Serial1, millis, 0, a, v); }
   const char* trouble(uint32_t v) { return tmc::trouble(v); }
   void changed() { configChanged(); }
   bool calibrate(char c) { return ::calibrate(c); }
   bool driver() { applyDriver(); return driverOk; }
-  void wifi(bool on) { web::wanted = on; }
+  WifiInfo wifiInfo() { return {wifiMode, net.ssid, wifiAddress, net.client}; }
+  void wifi(const cli::Request& r) {
+    if (r.what < 2) { web::wanted = r.what; return; }
+    if (r.what == 'r') net = NetConfig();
+    else setNet(net, r.what == 'c', r.ssid, r.pass);
+    if (net.client) web::wanted = true;
+    netUnsaved = netToWeb = true;
+  }
+};
+struct Usb : Hardware {
+  void write(const char* s) { Serial.write((const uint8_t*)s, strlen(s)); }
+  int room() { return Serial.availableForWrite(); }
+  bool linked() { return Serial; }
+  bool streams() { return true; }
 } usb;
+struct Http : Hardware {
+  String out;
+  bool open = false;  // поза запитом відповідати нікому
+  void write(const char* s) { if (open) out += s; }
+  int room() { return 0; }
+  bool linked() { return true; }
+  bool streams() { return false; }
+} http;
 Shell<Usb> shell(usb, feeder, config);
+Shell<Http> httpShell(http, feeder, config);
 
 void setup() {
   gpio_set_level((gpio_num_t)PIN_EN, 1);  // мотор вимкнено ще до налаштування виводу
@@ -142,6 +175,10 @@ void setup() {
   shell.event("boot", driverOk ? "TMC2209 відповідає, список команд: help" : "TMC2209 не відповідає, перевірте 24 В, UART та адресу 0");
   web::begin();
   web::config = config;
+  web::net = net;
+  web::wanted = net.client;  // власну точку доступу вмикає кнопка BOOT
+  web::start();
+  httpShell.setJson();
 
   timer = timerBegin(1000000);
   timerAttachInterrupt(timer, &onTick);
@@ -151,7 +188,9 @@ void setup() {
 void loop() {
   static uint32_t last = micros();
   static float buttonS = 0, bootS = 0;
-  static bool button = false, boot = false, wifiShown = false;
+  static bool button = false, boot = false;
+  static BootButton bootButton;
+  static Wifi wifiShown = Wifi::Off;
   uint32_t us = micros();
   if (us - last < 2000) return;  // 500 разів за секунду
   float dt = (us - last) * 1e-6f;
@@ -167,12 +206,20 @@ void loop() {
   if (bootS > 0.05f) {
     boot = raw;
     bootS = 0;
-    if (boot) web::wanted = !web::wanted;
   }
-  if (web::wanted != wifiShown) {
-    wifiShown = web::wanted;
-    rgbLedWrite(RGB_LED, 0, 0, wifiShown ? 30 : 0);
-    shell.event("wifi", wifiShown ? "увімкнено, http://192.168.4.1" : "вимкнено");
+  switch (bootButton.update(dt, boot)) {
+    case BootButton::Short: web::wanted = !web::wanted; break;
+    case BootButton::Long: web::hold = true; break;
+    default: break;
+  }
+  if (wifiMode != wifiShown) {
+    wifiShown = wifiMode;
+    // Синій: працює. Жовтий: під'єднується. Фіолетовий: стандартна мережа.
+    bool std = wifiShown == Wifi::Standard, wait = wifiShown == Wifi::Connecting;
+    rgbLedWrite(RGB_LED, std || wait ? 20 : 0, wait ? 15 : 0, wifiShown == Wifi::Off || wait ? 0 : 30);
+    char text[48];
+    snprintf(text, sizeof text, "%s %s", name(wifiShown), wifiAddress);
+    shell.event("wifi", text);
   }
 
   bool filament = digitalRead(SWITCH_IN) == FILAMENT_LEVEL;
@@ -181,6 +228,7 @@ void loop() {
   now = {pos, now.speed, fed, vr, vf, posOk, filament, driverOk, button, wifiShown};
   for (int i = 0; i < 64 && Serial.available(); i++) shell.put(Serial.read());
   shell.tick();
+  httpShell.tick();
 
   float v = feeder.update(dt, filament, button && driverOk, posOk, pos, fed);
 
@@ -199,20 +247,38 @@ void loop() {
 
   // Обмін зі сторінкою. Швидкості діють одразу, струм, напрямок і режим після зупинки мотора.
   char todo = 0;
-  bool fresh = false;
+  bool fresh = false, request = false;
+  static char line[sizeof web::line];
   if (xSemaphoreTake(web::lock, 0)) {
     web::live = {feeder.state, pos, v, fed, posOk, filament, driverOk};
     todo = web::command;
     web::command = 0;
     if (web::changed) { config = web::config; web::changed = false; fresh = true; }
     else if (toPage) { web::config = config; toPage = false; }
+    if (web::netChanged) { net = web::net; web::netChanged = false; netUnsaved = true; netToWeb = false; }
+    else if (netToWeb) { web::net = net; web::reload = true; netToWeb = false; }
+    wifiMode = web::mode;
+    strcpy(wifiAddress, web::address);
+    if (web::job == web::Job::Waiting) { strcpy(line, web::line); web::job = web::Job::Running; request = true; }
     xSemaphoreGive(web::lock);
   }
   if (todo == 's') feeder.stop();
   else if (todo) calibrate(todo);
   if (fresh) { feeder.cfg = config.feed; newDriver = unsaved = true; }
+  if (request) {
+    http.out = "";
+    http.open = true;
+    for (const char* p = line; *p; p++) httpShell.put(*p);
+    httpShell.put('\n');
+    http.open = false;
+    xSemaphoreTake(web::lock, portMAX_DELAY);  // друга задача тримає його лише мікросекунди
+    web::answer = http.out;
+    web::job = web::Job::Done;
+    xSemaphoreGive(web::lock);
+  }
   if (newDriver && stepRate == 0) applyDriver();
   if (unsaved && stepRate == 0) saveAll();
+  if (netUnsaved && stepRate == 0) saveNet();
 
   // Світить: подача. Блимає: потрібна увага.
   bool trouble = !driverOk || feeder.state == State::Jam || feeder.state == State::NoSensor;

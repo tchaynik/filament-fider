@@ -42,5 +42,17 @@ int main(){
     for(auto s:{"feed","feed x","feed 0","feed 5 -1","feed 1 2 3","watch 5","set run","set nope 1","set run x","reg 5","status 1","json","1 2 3 4 5","щось"}) assert(p(s).op==Op::Bad && *p(s).error);
     assert(p("stop now").op==Op::Stop && p("0").what=='0' && p("N").what=='n' && p("cal front").what=='1' && p("watch off").a==0 && p("reg sg_result").reg==0x41);
     for(auto&g:FIELDS){char b[32]; snprintf(b,32,"get %s",g.key); assert(p(b).field==&g); snprintf(b,32,"set %s 1",g.key); assert(p(b).op==Op::Set);}
-    cli::Line l; int done=0; for(int i=0;i<100;i++) done+=l.put('x'); assert(!done && l.put('\n') && l.over); for(char c:{'s','x','\b'}) assert(!l.put(c)); assert(l.put('\r') && !l.over && p(l.text).op==Op::Stop && !l.put('\n')); }
+    cli::Line l; int done=0; for(int i=0;i<200;i++) done+=l.put('x'); assert(!done && l.put('\n') && l.over); for(char c:{'s','x','\b'}) assert(!l.put(c)); assert(l.put('\r') && !l.over && p(l.text).op==Op::Stop && !l.put('\n')); }
+  // Wi-Fi: розбір, межі, резервна мережа, кнопка
+  { auto p=[](const char*s){return cli::parse(s);}; auto r=p("wifi client \"Моя \\\"мережа\\\"\" 12345678"); assert(r.what=='c' && !strcmp(r.ssid,"Моя \"мережа\"") && !strcmp(r.pass,"12345678"));
+    assert(p("wifi client Open").what=='c' && p("wifi").what=='i' && p("wifi on").what==1 && p("wifi off").what==0);
+    for(auto s:{"wifi ap X","wifi ap X 1234567","wifi client \"\" 12345678","wifi client \"X","wifi client \"X\"y","wifi nope"}) assert(p(s).op==cli::Op::Bad);
+    char big[200]; snprintf(big,200,"wifi client %033d 12345678",0); assert(p(big).op==cli::Op::Bad); snprintf(big,200,"wifi client %032d %063d",0,0); assert(p(big).what=='c'); snprintf(big,200,"wifi client %032d %064d",0,0); assert(p(big).op==cli::Op::Bad); }
+  { WifiPlan w; uint32_t t=1000; auto go=[&](int s,bool want,bool cl,bool link,bool guests=false,uint32_t idle=0){bool on=true; for(int i=0;i<s*10;i++){t+=100; on&=w.update(t,want,cl,link,guests,idle);} return on;};
+    go(1,true,false,false); assert(w.mode==Wifi::Ap); assert(!go(601,true,false,false,false,700000)); go(1,false,false,false); assert(w.mode==Wifi::Off);
+    go(1,true,false,false);
+    w.reload(); go(5,true,true,false); assert(w.mode==Wifi::Connecting); go(5,true,true,true); assert(w.mode==Wifi::Client); assert(go(3600,true,true,true,false,9000000) && w.mode==Wifi::Client);
+    go(30,true,true,false); assert(w.mode==Wifi::Client); go(40,true,true,false); assert(w.mode==Wifi::Standard); go(3000,true,true,false,true); assert(w.mode==Wifi::Standard); go(302,true,true,false); assert(w.mode==Wifi::Connecting); go(25,true,true,false); assert(w.mode==Wifi::Standard);
+    uint32_t turn=w.turn; w.hold(); go(1,true,true,false); assert(w.mode==Wifi::Standard && w.turn!=turn); go(605,true,true,true,false,700000); assert(w.mode==Wifi::Client && !w.forced); }
+  { BootButton b; auto press=[&](float s){int r=0; for(float t=0;t<s;t+=.002f) r+=10*b.update(.002f,true); return r+b.update(.002f,false);}; assert(press(.2f)==BootButton::Short && press(5)==0 && press(12)==10*BootButton::Long && b.update(.002f,false)==0); }
   puts("усе пройшло"); }

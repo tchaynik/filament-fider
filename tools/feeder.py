@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Зв'язок зі стендом автоподавача через USB. Потрібен pyserial: pip install pyserial
+"""Зв'язок зі стендом автоподавача через USB або Wi-Fi. Для USB потрібен pyserial: pip install pyserial
 
   python tools/feeder.py status
   python tools/feeder.py get [НАЗВА]
@@ -11,22 +11,28 @@
   python tools/feeder.py raw "regs"                  будь-яка команда прошивки
   python tools/feeder.py monitor                     звичайний текстовий режим, вихід Ctrl+C
 
+  python tools/feeder.py wifi client "Моя мережа"    пароль спитає окремо і в лог не запише
+  python tools/feeder.py --host podavach.local status    те саме через Wi-Fi (без log і monitor)
+
 Порт знаходиться сам, або --port COM5. Відповідь друкується як JSON, код виходу 1 означає помилку.
 Увесь обмін пишеться в logs/. З Python: with Feeder() as f: f.send("status")
 """
 import argparse
 import csv
+import getpass
 import json
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 try:
     import serial
     from serial.tools import list_ports
 except ImportError:
-    sys.exit("Немає pyserial: python -m pip install pyserial")
+    serial = None  # для --help і зв'язку через Wi-Fi не потрібен
 
 ESPRESSIF = 0x303A
 LOGS = Path(__file__).resolve().parent.parent / "logs"
@@ -35,6 +41,11 @@ MOVES = ("feed", "auto")
 
 class FeederError(Exception):
     pass
+
+
+def need_serial():
+    if serial is None:
+        raise FeederError("немає pyserial: python -m pip install pyserial")
 
 
 def find_port():
@@ -47,6 +58,7 @@ def find_port():
 
 
 def open_port(name):
+    need_serial()
     s = serial.Serial()
     s.port = name or find_port()
     s.baudrate = 115200
@@ -107,6 +119,8 @@ class Feeder:
 
     def _note(self, mark, text):
         if self.log:
+            if text.lower().split()[:1] == ["wifi"] and len(text.split()) > 2:
+                text = "wifi ***"  # паролів у лог не пишемо
             self.log.write(f"{time.strftime('%H:%M:%S')} {mark} {text}\n")
             self.log.flush()
 
@@ -196,6 +210,50 @@ class Feeder:
             print(f"УВАГА: стоп не підтверджено ({e}). Вимкніть 24 В.", file=sys.stderr)
 
 
+class HttpFeeder(Feeder):
+    """Ті самі команди через Wi-Fi: POST /cli, один рядок на запит."""
+
+    def __init__(self, host, on_state=None, on_event=None):
+        self.url = f"http://{host}/cli"
+        self.on_state, self.on_event, self.log = on_state, on_event, None
+        self.send("json on")
+
+    def close(self):
+        pass
+
+    def send(self, command, timeout=5):
+        try:
+            q = urllib.request.Request(self.url, command.encode(), {"Content-Type": "text/plain"})
+            with urllib.request.urlopen(q, timeout=timeout) as r:
+                lines = r.read().decode("utf-8").splitlines()
+        except urllib.error.HTTPError as e:
+            raise FeederError(f"плата відповіла {e.code} на «{command.split()[0]}»")
+        except OSError as e:
+            raise FeederError(f"немає зв'язку з {self.url}: {e}")
+        for m in map(json.loads, lines):
+            if m["type"] == "reply":
+                if not m["ok"]:
+                    raise FeederError(m["error"])
+                return m.get("data", {})
+        raise FeederError("порожня відповідь")
+
+    def listen(self, seconds, until=None):
+        """Подій через HTTP немає, тож питаємо стан і складаємо їх самі."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            s = self.send("status")
+            if self.on_state:
+                self.on_state(s)
+            events = [{"type": "event", "event": "state", "detail": s["state"]}]
+            if s["state"] != "MANUAL" and s["move"]:
+                events.append({"type": "event", "event": "move_ok" if s["move_ok"] else "move_stopped", "detail": s["move"]})
+            for m in events:
+                if until and until(m):
+                    return m
+            time.sleep(0.3)  # рідше ніж раз на 2 с не можна: прошивка зупинить ручну подачу
+        return None
+
+
 def monitor(port):
     s = open_port(port)
     s.write(b"\njson off\nhelp\n")
@@ -217,10 +275,9 @@ def monitor(port):
 
 
 def main():
-    for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8")  # консоль Windows
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--port")
+    p.add_argument("--host", help="адреса плати у Wi-Fi: podavach.local або 192.168.4.1")
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("ports", "status", "stop", "monitor"):
         sub.add_parser(name)
@@ -239,11 +296,17 @@ def main():
     q.add_argument("--seconds", type=float, default=10)
     q.add_argument("--ms", type=int, default=100)
     q.add_argument("--out", type=Path)
+    q = sub.add_parser("wifi", help="без параметрів: стан")
+    q.add_argument("mode", nargs="?", choices=("ap", "client", "on", "off", "reset"))
+    q.add_argument("ssid", nargs="?")
     q = sub.add_parser("raw")
     q.add_argument("text")
     a = p.parse_args()
 
+    if a.host and a.cmd in ("log", "monitor", "ports"):
+        raise FeederError(f"{a.cmd} працює лише через USB")
     if a.cmd == "ports":
+        need_serial()
         for x in list_ports.comports():
             print(x.device, x.description, "← плата" if x.vid == ESPRESSIF else "")
         return
@@ -254,7 +317,16 @@ def main():
     if a.cmd == "raw" and (a.text.split() or [""])[0].lower() in MOVES:
         raise FeederError("для руху є команди feed та auto")
 
-    with Feeder(a.port, on_event=lambda m: print(json.dumps(m, ensure_ascii=False), file=sys.stderr)) as f:
+    if a.cmd == "wifi":
+        a.text = f"wifi {a.mode or ''}"
+        if a.mode in ("ap", "client"):
+            if not a.ssid:
+                raise FeederError(f"потрібна назва мережі: wifi {a.mode} НАЗВА")
+            words = [a.ssid, getpass.getpass("Пароль мережі: ")]
+            a.text += "".join(' "' + w.replace("\\", "\\\\").replace('"', '\\"') + '"' for w in words)
+
+    show = lambda m: print(json.dumps(m, ensure_ascii=False), file=sys.stderr)
+    with HttpFeeder(a.host, on_event=show) if a.host else Feeder(a.port, on_event=show) as f:
         if a.cmd == "feed":
             r = f.feed(a.mm, a.speed)
             print(json.dumps(f.send("status"), ensure_ascii=False, indent=1))
@@ -282,11 +354,13 @@ def main():
             r = {"rows": len(rows), "file": str(out)}
         else:
             r = f.send({"get": f"get {getattr(a, 'name', '')}", "set": f"set {getattr(a, 'name', '')} {getattr(a, 'value', '')}",
-                        "raw": getattr(a, "text", "")}.get(a.cmd, a.cmd))
+                        "raw": getattr(a, "text", ""), "wifi": getattr(a, "text", "")}.get(a.cmd, a.cmd))
         print(json.dumps(r, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")  # консоль Windows
     try:
         main()
     except FeederError as e:

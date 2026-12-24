@@ -10,7 +10,9 @@ struct Emulator {
   Feeder f;
   Config c;
   float fed = 0, p = 0.4f;
-  bool filament = true, posOk = true, isWifi = false;
+  bool filament = true, posOk = true;
+  Wifi mode = Wifi::Off;
+  NetConfig net;
   uint32_t ms() {
     timeval t;
     gettimeofday(&t, nullptr);
@@ -19,13 +21,19 @@ struct Emulator {
   void write(const char* s) { if (::write(1, s, strlen(s)) < 0) _exit(1); }
   int room() { return 9999; }
   bool linked() { return true; }
-  Snapshot snapshot() { return {p, f.motorOn() ? f.speed : 0, fed, 1.5f, 1.8f, posOk, filament, true, false, isWifi}; }
+  bool streams() { return true; }
+  Snapshot snapshot() { return {p, f.motorOn() ? f.speed : 0, fed, 1.5f, 1.8f, posOk, filament, true, false, mode}; }
   bool reg(uint8_t a, uint32_t& v) { v = a == 0x41 ? 300 : a == 0x6F ? 16u << 16 : a; return true; }
   const char* trouble(uint32_t v) { return tmc::trouble(v); }
   void changed() { f.cfg = c.feed; }
   bool calibrate(char) { return true; }
   bool driver() { return true; }
-  void wifi(bool on) { isWifi = on; }
+  void wifi(const cli::Request& r) {
+    if (r.what < 2) mode = r.what ? Wifi::Ap : Wifi::Off;
+    else if (r.what == 'r') net = NetConfig();
+    else setNet(net, r.what == 'c', r.ssid, r.pass);
+  }
+  WifiInfo wifiInfo() { return {mode, net.ssid, "", net.client}; }
 };
 
 int main() {

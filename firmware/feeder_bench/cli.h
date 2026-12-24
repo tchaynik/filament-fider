@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "config.h"
+#include "net.h"
 
 namespace cli {
 enum class Op : uint8_t { None, Bad, Help, Status, Watch, Plot, Feed, Auto, Stop, Get, Set, Defaults, Cal, Driver, Regs, RegRead, Load, Wifi, Json, Ping };
@@ -10,12 +11,14 @@ enum class Op : uint8_t { None, Bad, Help, Status, Watch, Plot, Feed, Auto, Stop
 struct Request {
   Op op = Op::None;
   float a = 0, b = 0;           // feed: мм і мм/с; watch, plot: період, мс (0 = вимкнути)
-  char what = 0;                // cal: n, 0, 1; wifi і json: 0 або 1
+  char what = 0;                // cal: n, 0, 1; json: 0 або 1; wifi: 0, 1, i(стан), a(точка), c(клієнт), r(стандартні)
   uint8_t reg = 0;
   const Field* field = nullptr;
   char text[16] = "";           // нове значення параметра
+  char ssid[33] = "", pass[64] = "";
   const char* error = "";
 };
+const int LINE = 160;
 
 // Регістри лише для читання. Струм і режим міняйте через set: там діють межі.
 struct Reg { const char* name; uint8_t addr; };
@@ -43,7 +46,13 @@ const char HELP[] =
     "  load               навантаження зараз (спершу set stealth 1)\n"
     "Інше\n"
     "  json on|off        відповіді для програми, по одному JSON на рядок\n"
-    "  wifi on|off, help, ping\n";
+    "  help, ping\n"
+    "Wi-Fi (назву чи пароль із пробілами беріть у лапки)\n"
+    "  wifi               режим і адреса\n"
+    "  wifi on|off        увімкнути або вимкнути\n"
+    "  wifi ap НАЗВА ПАРОЛЬ        власна точка доступу\n"
+    "  wifi client НАЗВА [ПАРОЛЬ]  під'єднатися до наявної мережі\n"
+    "  wifi reset         стандартні назва й пароль\n";
 
 inline bool number(const char* s, float& out) {
   char b[16];
@@ -63,14 +72,25 @@ inline bool same(const char* a, const char* b) {
 inline Request bad(const char* why) { Request r; r.op = Op::Bad; r.error = why; return r; }
 
 inline Request parse(const char* line) {
-  char buf[64];
+  char buf[LINE];
   if (strlen(line) >= sizeof buf) return bad("задовгий рядок");
-  strcpy(buf, line);
   const char* w[4] = {"", "", "", ""};
   int n = 0;
-  for (char* p = strtok(buf, " \t"); p; p = strtok(nullptr, " \t")) {
+  char* o = buf;
+  for (const char* p = line;;) {  // слова через пробіл; у лапках \" і \\ означають самі ці символи
+    while (*p == ' ' || *p == '\t') p++;
+    if (!*p) break;
     if (n == 4) return bad("забагато слів");
-    w[n++] = p;
+    w[n++] = o;
+    if (*p == '"') {
+      for (p++; *p && *p != '"'; p++) {
+        if (*p == '\\' && (p[1] == '"' || p[1] == '\\')) p++;
+        *o++ = *p;
+      }
+      if (*p++ != '"') return bad("немає закритих лапок");
+      if (*p && *p != ' ' && *p != '\t') return bad("після лапок потрібен пробіл");
+    } else while (*p && *p != ' ' && *p != '\t') *o++ = *p++;
+    *o++ = 0;
   }
   Request r;
   if (!n) return r;
@@ -130,15 +150,25 @@ inline Request parse(const char* line) {
   }
   if (is("wifi")) {
     r.op = Op::Wifi;
-    r.what = same(w[1], "on");
-    return n == 2 && (r.what || same(w[1], "off")) ? r : bad("wifi on або wifi off");
+    if (n == 1) { r.what = 'i'; return r; }
+    if (n == 2 && same(w[1], "on")) { r.what = 1; return r; }
+    if (n == 2 && same(w[1], "off")) return r;
+    if (n == 2 && same(w[1], "reset")) { r.what = 'r'; return r; }
+    NetConfig t;
+    const char* why = nullptr;
+    if ((n == 4 && same(w[1], "ap")) || (n > 2 && same(w[1], "client"))) {
+      r.what = w[1][0] | 32;
+      why = setNet(t, r.what == 'c', w[2], w[3]);
+      if (!why) { strcpy(r.ssid, w[2]); strcpy(r.pass, w[3]); }
+    } else return bad("wifi [on|off|ap|client|reset], докладно: help");
+    return why ? bad(why) : r;
   }
   return bad("невідома команда, список: help");
 }
 
 // Збирає рядок із символів. true, коли рядок готовий.
 struct Line {
-  char text[64] = "";
+  char text[LINE] = "";
   int n = 0;
   bool over = false, ready = false;
   bool put(char c) {
