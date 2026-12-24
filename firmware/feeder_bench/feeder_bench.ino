@@ -12,7 +12,7 @@ const int HALL_REAR = 1, HALL_FRONT = 2;
 const int PIN_STEP = 4, PIN_DIR = 5, PIN_EN = 6;
 const int SWITCH_IN = 12, BUTTON = 15;
 const int TMC_TX = 17, TMC_RX = 18;
-const int LIGHT = 38;     // індикатор на кришці: один WS2812B зі стрічки
+const int LIGHT = 38;     // індикатор на боковій панелі над BOOT: один WS2812B зі стрічки
 const int BOOT = 0;       // під час роботи вмикає Wi-Fi, затиснута при ввімкненні: режим прошивання
 const int RGB_LED = 48;   // такий самий світлодіод на платі, повторює індикатор
 

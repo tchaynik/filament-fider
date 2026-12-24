@@ -10,8 +10,11 @@ part "Каретка буфера" {
   rod_bores = hole(block.start, at: [[-10 mm, 40 mm], [10 mm, 40 mm]], d: 4.3 mm)
   // Канал ширший за трубку, тож кінчик не має уступу назустріч
   core = hole(block.start, at: [0, 40 mm], d: 3.7 mm)
+  // Місце під необов'язкові пружини на штоках: Ø6 × 30 мм, дріт 0,3 мм. Без них каретка працює так само
+  spring_pockets = hole(block.end, at: [[-10 mm, 40 mm], [10 mm, 40 mm]], d: 6.8 mm, depth: 6 mm)
   fitting_seat = hole(block.end, at: [0, 40 mm], d: 5.8 mm, depth: 6 mm)
   magnet_pocket = hole(block.bottom, at: [0, 181 mm], d: 6.1 mm, depth: 3.1 mm)
   frame slide = place(origin: [0, -167 mm, 40 mm], z: [0, -1, 0], x: [1, 0, 0])
   frame front = place(origin: [0, -195 mm, 40 mm], z: [0, -1, 0], x: [1, 0, 0])
+  check min_wall >= 1.2 mm
 }
