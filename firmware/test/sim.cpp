@@ -63,11 +63,11 @@ int main(){
     assert(hold(12)==Hint::Standard && up()==BootButton::StandardNet && rest(1)==Hint::Standard);
     on=true; assert(hold(21)==Hint::BlinkOwn && up()==BootButton::ResetAdmin && rest(1)==Hint::BlinkOwn && rest(2)==Hint::None); std=true; assert(hold(25)==Hint::BlinkStandard && up()==BootButton::ResetAdmin); }
   // індикатор: режими різняться і без кольору, лише яскравістю в часі
-  { auto see=[](Show s,Hint h){std::string p; for(uint32_t t=0;t<12000;t+=20){Color c=light(s,h,t,.4f); p+=s==Show::Idle&&h==Hint::None?char('a'+c.r/8):char('0'+(c.r+c.g+c.b?1:0));} return p;};
+  { auto see=[](Show s,Hint h){std::string p; for(uint32_t t=0;t<12000;t+=20){Color c=light(s,h,t,.4f); p+=s==Show::Idle&&h==Hint::None?char('a'+c.g/8):char('0'+(c.r+c.g+c.b?1:0));} return p;};
     std::string seen[5];
     for(int i=0;i<5;i++){ seen[i]=see((Show)i,Hint::None); for(int j=0;j<i;j++) assert(seen[i]!=seen[j]); }
-    const Color green={0,200,30}, red={255,0,0}, dark={0,0,0};
-    for(int i=0;i<5;i++) assert(light((Show)i,Hint::On,400,1)==green && light((Show)i,Hint::Off,0,1)==dark && light((Show)i,Hint::Standard,400,1)==red && light((Show)i,Hint::BlinkOwn,0,1)==green && light((Show)i,Hint::BlinkOwn,400,1)==dark && light((Show)i,Hint::BlinkStandard,0,1)==red);
+    const Color blue={0,0,255}, yellow={255,170,0}, dark={0,0,0};
+    for(int i=0;i<5;i++) assert(light((Show)i,Hint::On,400,1)==blue && light((Show)i,Hint::Off,0,1)==dark && light((Show)i,Hint::Standard,400,1)==yellow && light((Show)i,Hint::BlinkOwn,0,1)==blue && light((Show)i,Hint::BlinkOwn,400,1)==dark && light((Show)i,Hint::BlinkStandard,0,1)==yellow);
     assert(light(Show::Feed,Hint::None,0,0)==dark);
     assert(showOf(State::Jam,true)==Show::Trouble && showOf(State::Feed,false)==Show::Trouble && showOf(State::Done,true)==Show::Refill && showOf(State::Empty,true)==Show::Idle); }
   puts("усе пройшло"); }
