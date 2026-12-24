@@ -1,0 +1,13 @@
+partdown 3
+part "Гвинт притиску M4" {
+  material "PETG"
+  color "#f0703a"
+  made by print
+  // rough: друкована головка на гвинті M4, різьбу не показано
+  sketch head_plan on xy(68.2 mm) { h = circle(d: 14 mm) - spin(circle(d: 2 mm, center: [7 mm, 0]), count: 12) }
+  head = extrude(head_plan, 7 mm)
+  top_rim = chamfer(edges(head.top), 0.6 mm)
+  sketch stem_plan on xy(68.2 mm) { s = circle(d: 4 mm) }
+  stem = extrude(stem_plan, 8.2 mm, down: true)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

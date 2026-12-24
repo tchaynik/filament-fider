@@ -1,0 +1,13 @@
+partdown 3
+part "Подавальна шестерня" {
+  // rough: зубці показано спрощено, ефективний діаметр залежить від виробника
+  material "304 stainless"
+  color "#c9cdd2"
+  bought
+  sketch plan on xy { teeth = circle(d: 9 mm) - spin(circle(d: 0.6 mm, center: [4.5 mm, 0]), count: 26) }
+  body = extrude(plan, 9 mm, both: true)
+  bore = hole(body.top, at: [0, 0], d: 5.05 mm)
+  sketch groove_plan on xz { g = circle(d: 1.9 mm, center: [4.3 mm + 0.1 mm, 0]) }
+  groove = cut(groove_plan, axis: y)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -1,0 +1,12 @@
+partdown 3
+part "Вісь важелів M3x25" {
+  material "304 stainless"
+  color "#b9bec4"
+  designation "ISO 4762 M3 x 25"
+  bought
+  sketch plan on yz(-12 mm) { s = circle(d: 3 mm, center: [-60 mm, 51 mm]) }
+  shank = extrude(plan, 24 mm)
+  sketch head_plan on yz(12 mm) { h = circle(d: 5.5 mm, center: [-60 mm, 51 mm]) }
+  head = extrude(head_plan, 3 mm)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

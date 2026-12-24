@@ -1,0 +1,8 @@
+partdown 3
+part "Пружина притиску" {
+  material "304 stainless"
+  color "#c9cdd2"
+  bought
+  coil = tube(along: helix(d: 4.4 mm, pitch: 1.2 mm, turns: 4.2, about: place(origin: [0, 0, 54.6 mm], z: [0, 0, 1])), d: 0.6 mm)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

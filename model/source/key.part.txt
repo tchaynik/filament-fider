@@ -1,0 +1,13 @@
+partdown 3
+part "Кнопка каналу зі світлодіодом" {
+  material "PETG"
+  color "#bfe8d9"
+  made by print
+  or made by laser, material "Acrylic" (density: 0.00118 g/mm3)
+  sketch plan on xy(63 mm) { cap = circle(d: 16 mm) }
+  cap = extrude(plan, 6.6 mm)
+  sketch flange_plan on xy(63 mm) { f = circle(d: 19 mm) }
+  flange = extrude(flange_plan, 1.8 mm)
+  rim = fillet(edges(cap.top, cap.sides), 1 mm)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

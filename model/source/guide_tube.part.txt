@@ -1,0 +1,9 @@
+partdown 3
+part "Напрямна трубка Ø3,2" {
+  material "304 stainless"
+  color "#c9cdd2"
+  bought
+  sketch plan on xz(160 mm) { ring = circle(d: 3.2 mm, center: [0, 40 mm]) - circle(d: 2.6 mm, center: [0, 40 mm]) }
+  tube = extrude(plan, 27.5 mm)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

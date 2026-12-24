@@ -1,0 +1,466 @@
+{
+ "title": "Try it",
+ "about": "Показує перехід з котушки A (3 кг) на B (1 кг)",
+ "show": "world",
+ "format": "4.156",
+ "migratedFrom": "1kgymxc=1dyalgz",
+ "physics": 8,
+ "result": "illustrated",
+ "place": "workbench",
+ "design": {
+  "fixed": true,
+  "flexible": [
+   "springs"
+  ]
+ },
+ "joints": {
+  "feed0": {
+   "sound": "motor"
+  },
+  "feed1": {
+   "sound": "motor"
+  },
+  "buffer": {
+   "friction": "0.3 N"
+  }
+ },
+ "props": {
+  "fil_a_in": {
+   "shapes": [
+    {
+     "tube": [
+      [
+       "-56 mm",
+       "66 mm",
+       "33.4 mm"
+      ],
+      [
+       "-34 mm",
+       "4 mm",
+       "37.6 mm"
+      ],
+      [
+       "-15 mm",
+       "-50 mm",
+       "40 mm"
+      ]
+     ],
+     "d": "2 mm",
+     "ghost": true,
+     "material": "PLA",
+     "color": "#e9b44c"
+    }
+   ],
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1,
+   "fixed": true
+  },
+  "fil_a": {
+   "shapes": [
+    {
+     "tube": [
+      [
+       "-15 mm",
+       "-50 mm",
+       "40 mm"
+      ],
+      [
+       "-15 mm",
+       "-86 mm",
+       "40 mm"
+      ],
+      [
+       "-14.36 mm",
+       "-93.2 mm",
+       "40 mm"
+      ],
+      [
+       "-12.66 mm",
+       "-100.5 mm",
+       "40 mm"
+      ],
+      [
+       "-10.25 mm",
+       "-107.8 mm",
+       "40 mm"
+      ],
+      [
+       "-7.5 mm",
+       "-115 mm",
+       "40 mm"
+      ],
+      [
+       "-4.75 mm",
+       "-122.2 mm",
+       "40 mm"
+      ],
+      [
+       "-2.34 mm",
+       "-129.5 mm",
+       "40 mm"
+      ],
+      [
+       "-0.64 mm",
+       "-136.8 mm",
+       "40 mm"
+      ],
+      [
+       0,
+       "-144 mm",
+       "40 mm"
+      ],
+      [
+       0,
+       "-190 mm",
+       "40 mm"
+      ]
+     ],
+     "d": "2 mm",
+     "ghost": true,
+     "material": "PLA",
+     "color": "#e9b44c"
+    }
+   ],
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1,
+   "fixed": true
+  },
+  "fil_b_in": {
+   "shapes": [
+    {
+     "tube": [
+      [
+       "42 mm",
+       "66 mm",
+       "26.5 mm"
+      ],
+      [
+       "29 mm",
+       "4 mm",
+       "33.7 mm"
+      ],
+      [
+       "15 mm",
+       "-50 mm",
+       "40 mm"
+      ]
+     ],
+     "d": "2 mm",
+     "ghost": true,
+     "material": "PLA",
+     "color": "#3f86d8"
+    }
+   ],
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1,
+   "fixed": true
+  },
+  "fil_b_wait": {
+   "shapes": [
+    {
+     "tube": [
+      [
+       "15 mm",
+       "-50 mm",
+       "40 mm"
+      ],
+      [
+       "15 mm",
+       "-86 mm",
+       "40 mm"
+      ]
+     ],
+     "d": "2 mm",
+     "ghost": true,
+     "material": "PLA",
+     "color": "#3f86d8"
+    }
+   ],
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1,
+   "fixed": true
+  },
+  "fil_b": {
+   "shapes": [
+    {
+     "tube": [
+      [
+       "15 mm",
+       "-86 mm",
+       "40 mm"
+      ],
+      [
+       "14.36 mm",
+       "-93.2 mm",
+       "40 mm"
+      ],
+      [
+       "12.66 mm",
+       "-100.5 mm",
+       "40 mm"
+      ],
+      [
+       "10.25 mm",
+       "-107.8 mm",
+       "40 mm"
+      ],
+      [
+       "7.5 mm",
+       "-115 mm",
+       "40 mm"
+      ],
+      [
+       "4.75 mm",
+       "-122.2 mm",
+       "40 mm"
+      ],
+      [
+       "2.34 mm",
+       "-129.5 mm",
+       "40 mm"
+      ],
+      [
+       "0.64 mm",
+       "-136.8 mm",
+       "40 mm"
+      ],
+      [
+       0,
+       "-144 mm",
+       "40 mm"
+      ],
+      [
+       0,
+       "-190 mm",
+       "40 mm"
+      ]
+     ],
+     "d": "2 mm",
+     "ghost": true,
+     "material": "PLA",
+     "color": "#3f86d8"
+    }
+   ],
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 0,
+   "fixed": true
+  },
+  "hose": {
+   "on": "carriage",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "fixed": true,
+   "shapes": [
+    {
+     "tube": [
+      [
+       0,
+       "-214 mm",
+       "40 mm"
+      ],
+      [
+       0,
+       "-240 mm",
+       "40 mm"
+      ],
+      [
+       "-14 mm",
+       "-275 mm",
+       "42 mm"
+      ],
+      [
+       "-60 mm",
+       "-310 mm",
+       "55 mm"
+      ],
+      [
+       "-140 mm",
+       "-330 mm",
+       "95 mm"
+      ],
+      [
+       "-240 mm",
+       "-325 mm",
+       "170 mm"
+      ],
+      [
+       "-330 mm",
+       "-300 mm",
+       "270 mm"
+      ]
+     ],
+     "d": "4 mm",
+     "ghost": true,
+     "material": "PTFE",
+     "color": "#f4f3ee"
+    }
+   ]
+  }
+ },
+ "camera": {
+  "from": [
+   "32 deg",
+   "34 deg"
+  ],
+  "at": [
+   "-20 mm",
+   "-60 mm",
+   "100 mm"
+  ],
+  "span": "620 mm"
+ },
+ "scenes": [
+  {
+   "title": "Заміна котушки",
+   "duration": "14 s",
+   "expect": [
+    "design stays upright"
+   ],
+   "inputs": [
+    "150 mm <= spool_b.zsize <= 205 mm",
+    "205 mm <= spool_a.zsize <= 300 mm"
+   ],
+   "steps": [
+    {
+     "t": 0,
+     "for": "0.8 s",
+     "change": "cover",
+     "opacity": 0.12
+    },
+    {
+     "t": 0,
+     "for": "0.8 s",
+     "change": "merger_top",
+     "opacity": 0.15
+    },
+    {
+     "t": 0,
+     "for": "0.8 s",
+     "change": "winding_b",
+     "color": "#3f86d8"
+    },
+    {
+     "t": "1.2 s",
+     "for": "5 s",
+     "drive": "turn_a",
+     "to": "-140 deg",
+     "button": "Друкувати з котушки A"
+    },
+    {
+     "t": "1.2 s",
+     "for": "5 s",
+     "drive": "feed0",
+     "to": "-4680 deg"
+    },
+    {
+     "t": "1.2 s",
+     "for": "1.2 s",
+     "drive": "buffer",
+     "to": "3 mm"
+    },
+    {
+     "t": "2.5 s",
+     "for": "1.2 s",
+     "drive": "buffer",
+     "to": "12 mm"
+    },
+    {
+     "t": "3.8 s",
+     "for": "1.2 s",
+     "drive": "buffer",
+     "to": "5 mm"
+    },
+    {
+     "t": "5.1 s",
+     "for": "1 s",
+     "drive": "buffer",
+     "to": "11 mm"
+    },
+    {
+     "t": "7 s",
+     "for": "0.5 s",
+     "change": "fil_a_in",
+     "opacity": 0,
+     "button": "Котушка A закінчилась"
+    },
+    {
+     "t": "7 s",
+     "for": "0.5 s",
+     "change": "winding_a",
+     "opacity": 0
+    },
+    {
+     "t": "7.5 s",
+     "for": "1.4 s",
+     "drive": "buffer",
+     "to": "1 mm"
+    },
+    {
+     "t": "8.2 s",
+     "for": "0.8 s",
+     "change": "fil_a",
+     "opacity": 0
+    },
+    {
+     "t": "8.4 s",
+     "for": "5 s",
+     "drive": "turn_b",
+     "to": "-190 deg"
+    },
+    {
+     "t": "8.4 s",
+     "for": "5 s",
+     "drive": "feed1",
+     "to": "4680 deg"
+    },
+    {
+     "t": "8.8 s",
+     "for": "0.7 s",
+     "change": "fil_b",
+     "opacity": 1
+    },
+    {
+     "t": "9.4 s",
+     "for": "1 s",
+     "drive": "buffer",
+     "to": "13 mm"
+    },
+    {
+     "t": "10.6 s",
+     "for": "1.2 s",
+     "drive": "buffer",
+     "to": "5 mm"
+    },
+    {
+     "t": "12 s",
+     "for": "1.2 s",
+     "drive": "buffer",
+     "to": "10 mm"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,89 @@
+partdown 3
+part "Шасі модуля подачі" {
+  material "PETG"
+  color "#d8d4ca"
+  made by print
+  or made by print(process: "SLS"), material "PA12"
+  param lane: length = 15 mm "Відстань каналу від центру"
+  param fil_z: length = 40 mm "Висота філаменту"
+  param gear_y: length = -78 mm "Вісь привода"
+  param axis_z: length = 35.6 mm "Висота осі мотора"
+  sketch floor_plan on xy { outline = polygon([[-52 mm, -50 mm], [-52 mm, -104 mm], [-27 mm, -168 mm], [-27 mm, -220 mm], [27 mm, -220 mm], [27 mm, -168 mm], [52 mm, -104 mm], [52 mm, -50 mm]], corner: [4 mm, 24 mm, 24 mm, 10 mm, 10 mm, 24 mm, 24 mm, 4 mm]) }
+  floor = extrude(floor_plan, 4 mm)
+  // Задня плита закриває виріз кришки
+  sketch back_plan on xz(50 mm) { outline = rect(43 mm, 46.5 mm, center: [0, 23.25 mm], corner: [0, 0, 3 mm, 3 mm]) }
+  back_plate = extrude(back_plan, 3 mm)
+  // Вхідний блок веде філамент просто до шестерні
+  sketch inlet_plan on xz(50 mm) { outline = rect(37 mm, 43 mm, center: [0, 21.5 mm]) }
+  inlet_block = extrude(inlet_plan, 22 mm)
+  // Стінки, на які кріпляться мотори
+  sketch wall_r on yz(18.5 mm) { outline = rect(46 mm, 57 mm, center: [-79 mm, 28.5 mm], corner: [0, 0, 4 mm, 4 mm]) }
+  motor_wall_right = extrude(wall_r, 3.5 mm)
+  sketch wall_l on yz(-22 mm) { outline = rect(46 mm, 57 mm, center: [-79 mm, 28.5 mm], corner: [0, 0, 4 mm, 4 mm]) }
+  motor_wall_left = extrude(wall_l, 3.5 mm)
+  // Центральне ребро тримає спільну вісь притискних важелів
+  sketch spine_plan on yz(-4 mm) { outline = rect(29 mm, 56 mm, center: [-68.5 mm, 28 mm], corner: 2 mm) }
+  spine = extrude(spine_plan, 8 mm)
+  // Опори Y-з'єднувача
+  sketch post_plan on xy { posts = circle(d: 8 mm, center: [0, -91 mm]) + circle(d: 8 mm, center: [12 mm, -157 mm]) + circle(d: 8 mm, center: [-12 mm, -157 mm]) }
+  merger_posts = extrude(post_plan, 34 mm)
+  // Передня опора напрямних буфера
+  sketch nose_plan on xz(213 mm) { outline = rect(28 mm, 48.4 mm, center: [0, 24.2 mm], corner: [0, 0, 3 mm, 3 mm]) }
+  nose_block = extrude(nose_plan, 7 mm)
+  // Стійки плати керування та плати Холла
+  sketch pcb_post_plan on xy {
+    posts = repeat(circle(d: 6 mm), at: [[-19 mm, -109 mm], [19 mm, -109 mm], [-19 mm, -148 mm], [19 mm, -148 mm]])
+  }
+  pcb_posts = extrude(pcb_post_plan, 10 mm)
+  sketch hall_plan on xy { hall_posts = repeat(circle(d: 6 mm), at: [[0, -175 mm], [0, -202 mm]]) }
+  hall_posts = extrude(hall_plan, 25 mm)
+  // Отвори під мотори NEMA 17
+  sketch bore_plan on yz(30 mm) { bore = circle(d: 22.6 mm, center: [gear_y, axis_z]) }
+  bore_right = cut(bore_plan, depth: 12 mm)
+  sketch bore_plan_l on yz(-18 mm) { bore = circle(d: 22.6 mm, center: [gear_y, axis_z]) }
+  bore_left = cut(bore_plan_l, depth: 12 mm)
+  sketch screw_plan on yz(30 mm) { s = repeat(circle(d: 3.4 mm), at: grid(center: [gear_y, axis_z], count: [2, 2], step: [31 mm, 31 mm])) }
+  screws_right = cut(screw_plan, depth: 12 mm)
+  sketch screw_plan_l on yz(-18.4 mm) { s = repeat(circle(d: 3.4 mm), at: grid(center: [gear_y, axis_z], count: [2, 2], step: [31 mm, 31 mm])) }
+  screws_left = cut(screw_plan_l, depth: 12 mm)
+  // Вхідні канали з лійками
+  guides = hole(back_plate.start, at: [[-lane, fil_z], [lane, fil_z]], d: 2.5 mm, countersink_d: 8 mm)
+  // Гнізда мікроперемикачів наявності філаменту
+  sketch sw_plan on yz(24 mm) { pocket = rect(14 mm, 7 mm, center: [-61.5 mm, 30.5 mm]) }
+  switch_right = cut(sw_plan, depth: 12.5 mm)
+  sketch sw_plan_l on yz(-11.5 mm) { pocket = rect(14 mm, 7 mm, center: [-61.5 mm, 30.5 mm]) }
+  switch_left = cut(sw_plan_l, depth: 12.5 mm)
+  // Вузькі прорізи: пелюстка дістає нитку, а кінчик нитки в них не падає
+  sketch slit_r on yz(15.8 mm) { slit = rect(12 mm, 8 mm, center: [-62 mm, 36 mm]) }
+  slit_right = cut(slit_r, depth: 1.6 mm)
+  sketch slit_l on yz(-14.2 mm) { slit = rect(12 mm, 8 mm, center: [-62 mm, 36 mm]) }
+  slit_left = cut(slit_l, depth: 1.6 mm)
+  // Бокова панель: живлення, сигнал до принтера, Type-C і кнопка BOOT, подалі від входів нитки
+  frame port = place(origin: [41.453 mm, -131 mm, 0], z: [0.9315, -0.3639, 0], x: [0.3639, 0.9315, 0])
+  sketch panel_plan on port { outline = rect(38 mm, 45 mm, center: [0, 22.5 mm], corner: [0, 0, 3 mm, 3 mm]) }
+  port_panel = extrude(panel_plan, 3 mm, down: true)
+  sketch rib_plan on port { ribs = rect(2.4 mm, 38 mm, center: [17.8 mm, 19 mm]) + rect(2.4 mm, 38 mm, center: [-17.8 mm, 19 mm]) }
+  port_ribs = extrude(rib_plan, 9 mm, down: true)
+  sketch sleeve_plan on port { sleeve = rect(13 mm, 11 mm, center: [-8 mm, 20 mm], corner: 1 mm) }
+  signal_sleeve = extrude(sleeve_plan, 9 mm, down: true)
+  sketch port_cuts on port { holes = circle(d: 8.3 mm, center: [8 mm, 20 mm]) + rect(8.6 mm, 6.6 mm, center: [-8 mm, 20 mm]) }
+  port_holes = cut(port_cuts, depth: 12 mm)
+  param usb_pitch: length = 17 mm in 15..20 mm "Між гвинтами Type-C"
+  sketch usb_cuts on port {
+    opening = slot(from: [-7.4 mm, 37 mm], to: [-1.8 mm, 37 mm], width: 4.4 mm)
+    screws = circle(d: 3.2 mm, center: [-4.6 mm - usb_pitch / 2, 37 mm]) + circle(d: 3.2 mm, center: [-4.6 mm + usb_pitch / 2, 37 mm])
+    boot = circle(d: 7.2 mm, center: [12 mm, 37 mm])
+    outline = opening + screws + boot
+  }
+  usb_holes = cut(usb_cuts, depth: 4 mm)
+  pivot_hole = cut(along: [[-6 mm, -60 mm, 51 mm], [6 mm, -60 mm, 51 mm]], d: 3.2 mm)
+  // Місце під рухомий вихідний фітинг і штоки
+  sketch nose_holes on xz(221 mm) { h = circle(d: 13.4 mm, center: [0, fil_z]) }
+  outlet = cut(nose_holes, depth: 9 mm)
+  rod_sockets = hole(nose_block.start, at: [[-10 mm, fil_z], [10 mm, fil_z]], d: 4.1 mm, depth: 5 mm)
+  tapped = hole(merger_posts.top, at: [[0, -91 mm], [12 mm, -157 mm], [-12 mm, -157 mm]], d: 2.8 mm, depth: 14 mm)
+  pcb_taps = hole(pcb_posts.top, at: [[-19 mm, -109 mm], [19 mm, -109 mm], [-19 mm, -148 mm], [19 mm, -148 mm]], d: 2.5 mm, depth: 7 mm)
+  floor_screws = hole(floor.bottom, at: [[35 mm, 60 mm], [-35 mm, 60 mm], [46 mm, 107 mm], [-46 mm, 107 mm], [20.5 mm, 206 mm], [-20.5 mm, 206 mm]], d: 3.4 mm)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  check min_wall >= 1.2 mm
+}

@@ -1,0 +1,13 @@
+partdown 3
+part "Філамент на котушці" {
+  material "PLA"
+  color "#e9b44c"
+  bought
+  param fill_d: length = 184 mm in 90..290 mm "Діаметр намотки"
+  param w = 66 mm in 40..99 mm "Ширина намотки"
+  param net = 1000 g in 200..3000 g "Маса філаменту"
+  mass net
+  sketch plan on yz { ring = circle(d: fill_d) - circle(d: 80 mm) }
+  body = extrude(plan, w, both: true)
+  frame hub = place(origin: [0, 0, 0], z: [1, 0, 0], x: [0, 1, 0])
+}

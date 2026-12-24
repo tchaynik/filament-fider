@@ -1,0 +1,14 @@
+partdown 3
+part "Вихід сигналу до принтера" {
+  // rough: роз'єм JST-XH на 3 контакти, показано габаритом
+  material "PA12"
+  color "#ece9e2"
+  bought
+  frame port = place(origin: [41.453 mm, -131 mm, 0], z: [0.9315, -0.3639, 0], x: [0.3639, 0.9315, 0])
+  sketch plan on port { b = rect(8 mm, 6 mm, center: [-8 mm, 20 mm]) - rect(6.4 mm, 4.4 mm, center: [-8 mm, 20 mm]) }
+  body = extrude(plan, 9 mm, down: true)
+  frame rear = place(origin: [33.95 mm, -128.07 mm, 0], z: [0.9315, -0.3639, 0], x: [0.3639, 0.9315, 0])
+  sketch floor_plan on rear { f = rect(8 mm, 6 mm, center: [-8 mm, 20 mm]) }
+  back = extrude(floor_plan, 3 mm, down: true)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

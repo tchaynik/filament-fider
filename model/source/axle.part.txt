@@ -1,0 +1,10 @@
+partdown 3
+part "Вісь роликів Ø8" {
+  material "304 stainless"
+  color "#b9bec4"
+  bought
+  param length = 231 mm in 230..231 mm "Довжина"
+  sketch plan on yz(-length / 2) { rod = circle(d: 8 mm) }
+  rod = extrude(plan, length)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

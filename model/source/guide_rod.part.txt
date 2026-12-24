@@ -1,0 +1,9 @@
+partdown 3
+part "Шток буфера Ø4" {
+  material "304 stainless"
+  color "#b9bec4"
+  bought
+  sketch plan on xz(161 mm) { rods = circle(d: 4 mm, center: [0, 40 mm]) }
+  rod = extrude(plan, 57 mm)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

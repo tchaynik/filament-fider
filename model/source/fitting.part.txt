@@ -1,0 +1,17 @@
+partdown 3
+part "Фітинг PC4-M6" {
+  material "360 brass"
+  color "#cfae5b"
+  bought
+  sketch stem_plan on xy { stem = circle(d: 5.75 mm) }
+  stem = extrude(stem_plan, 5.5 mm, down: true)
+  sketch hex_plan on xy { hex = ngon(6, across: 10 mm) }
+  hex = extrude(hex_plan, 6 mm)
+  sketch ring_plan on hex.top { ring = circle(d: 10 mm) }
+  collar = extrude(ring_plan, 9 mm)
+  color collar.sides "#2f5d62"
+  sketch cap_plan on collar.top { cap = circle(d: 7.6 mm) }
+  cap = extrude(cap_plan, 2.5 mm)
+  bore = hole(cap.top, at: [0, 0], d: 4.1 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -1,0 +1,17 @@
+partdown 3
+part "Мотор NEMA 17, 23 мм" {
+  // rough: типовий тонкий NEMA 17 на 1 А
+  material "1018 steel"
+  color "#3b3e42"
+  mass 140 g
+  bought
+  sketch plan on xy { outline = rect(42.3 mm, 42.3 mm, corner: 5 mm) }
+  body = extrude(plan, 23 mm, down: true)
+  color body.top "#b9bec4"
+  sketch pilot_plan on body.top { pilot = circle(d: 22 mm) }
+  pilot = extrude(pilot_plan, 2 mm)
+  sketch shaft_plan on pilot.top { shaft = circle(d: 5 mm) }
+  shaft = extrude(shaft_plan, 15 mm)
+  taps = hole(body.top, at: grid(center: [0, 0], count: [2, 2], step: [31 mm, 31 mm]), thread: "M3", depth: 4.5 mm)
+  frame face = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

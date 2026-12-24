@@ -1,0 +1,16 @@
+partdown 3
+part "Обмежувач для котушки 1 кг" {
+  material "PETG"
+  color "#2f3338"
+  made by print
+  or made by print(process: "SLS"), material "PA12"
+  param grip_d = 26 mm in 25.4..26 mm "Внутрішній діаметр"
+  // Защіпається на довгий ролик поруч зі щокою котушки
+  sketch plan on yz(-4 mm) {
+    ring = circle(d: 36 mm) - circle(d: grip_d)
+    mouth = polygon([[0, 0], [32 mm, 20 mm], [-32 mm, 20 mm]])
+    outline = round(ring - mouth, 1 mm)
+  }
+  body = extrude(plan, 6 mm, both: true)
+  frame bore = place(origin: [0, 0, 0], z: [1, 0, 0], x: [0, 1, 0])
+}

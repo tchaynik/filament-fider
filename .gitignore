@@ -1,0 +1,11 @@
+# Збирання прошивки
+build/
+firmware/test/sim
+*.exe
+*.o
+.pio/
+# Паролі
+secrets.h
+# Система
+.DS_Store
+Thumbs.db

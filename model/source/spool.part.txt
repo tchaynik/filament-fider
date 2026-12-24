@@ -1,0 +1,19 @@
+partdown 3
+part "Котушка" {
+  // rough: 1 кг це близько 200 x 72 мм, 3 кг це близько 270 x 100 мм
+  material "PETG"
+  planned material "PLA" (density: 0.0007 g/mm3)
+  color "#ece9e2"
+  bought
+  param d: length = 200 mm in 160..300 mm "Діаметр"
+  param w: length = 72 mm in 45..105 mm "Ширина"
+  param core_d: length = 80 mm in 60..100 mm "Діаметр барабана"
+  sketch half on xz {
+    half = polygon([[-w / 2, 26 mm], [w / 2, 26 mm], [w / 2, d / 2], [w / 2 - 3 mm, d / 2], [w / 2 - 3 mm, core_d / 2], [3 mm - w / 2, core_d / 2], [3 mm - w / 2, d / 2], [-w / 2, d / 2]])
+  }
+  body = revolve(half, axis: x)
+  // Вирізи у щоках лише для вигляду
+  sketch win on yz(w / 2) { w1 = spin(slot(from: [0, 40 mm], to: [0, 72 mm], width: 17 mm), count: 6) }
+  windows = cut(win, depth: 2.2 mm)
+  frame hub = place(origin: [0, 0, 0], z: [1, 0, 0], x: [0, 1, 0])
+}

@@ -1,0 +1,19 @@
+partdown 3
+part "Плата керування" {
+  // rough: ESP32-C3, два TMC2209 і роз'єми показано габаритами
+  material "FR4" (density: 0.00185 g/mm3)
+  color "#1f6b4a"
+  bought
+  sketch plan on xy(10 mm) { b = rect(44 mm, 45 mm, center: [0, -128.5 mm], corner: 2 mm) }
+  board = extrude(plan, 1.6 mm)
+  sketch esp_plan on board.top { m = rect(13 mm, 17 mm, center: [0, -139 mm]) }
+  esp = extrude(esp_plan, 3.2 mm)
+  color esp "#b9bec4"
+  sketch drv_plan on board.top { d = rect(15 mm, 20 mm, center: [-12 mm, -120 mm]) + rect(15 mm, 20 mm, center: [12 mm, -120 mm]) }
+  drivers = extrude(drv_plan, 4 mm)
+  sketch sink_plan on drivers.top { s = rect(9 mm, 9 mm, center: [-12 mm, -120 mm]) + rect(9 mm, 9 mm, center: [12 mm, -120 mm]) }
+  heatsinks = extrude(sink_plan, 6 mm)
+  color heatsinks "#8a8f98"
+  holes = hole(board.bottom, at: [[-19 mm, 109 mm], [19 mm, 109 mm], [-19 mm, 148 mm], [19 mm, 148 mm]], d: 2.8 mm)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

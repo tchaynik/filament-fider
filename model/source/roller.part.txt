@@ -1,0 +1,14 @@
+partdown 3
+part "Ролик під котушку" {
+  material "PETG"
+  color "#f0703a"
+  made by print
+  or made by turn, material "POM" (density: 0.00141 g/mm3)
+  param d: length = 26 mm in 24..30 mm "Діаметр"
+  param w: length = 18 mm in 12..60 mm "Ширина"
+  // Кочення по сталевій осі, легке тертя пригальмовує котушку
+  sketch plan on yz { ring = circle(d: d) - circle(d: 8.4 mm) }
+  body = extrude(plan, w, both: true)
+  rims = chamfer(edges(body.start + body.end, body.side(ring)), 0.8 mm)
+  frame bore = place(origin: [0, 0, 0], z: [1, 0, 0], x: [0, 1, 0])
+}

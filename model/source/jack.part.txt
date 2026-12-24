@@ -1,0 +1,19 @@
+partdown 3
+part "Роз'єм живлення 5,5/2,1 з гайкою" {
+  // rough: панельний роз'єм з різьбою M8, показано габаритами
+  material "ABS"
+  color "#3b3e42"
+  bought
+  frame port = place(origin: [41.453 mm, -131 mm, 0], z: [0.9315, -0.3639, 0], x: [0.3639, 0.9315, 0])
+  sketch flange_plan on port { ring = circle(d: 11 mm, center: [8 mm, 20 mm]) - circle(d: 5.6 mm, center: [8 mm, 20 mm]) }
+  flange = extrude(flange_plan, 2 mm)
+  sketch barrel_plan on port { ring = circle(d: 8 mm, center: [8 mm, 20 mm]) - circle(d: 5.6 mm, center: [8 mm, 20 mm]) }
+  barrel = extrude(barrel_plan, 10 mm, down: true)
+  frame rear = place(origin: [32.604 mm, -127.543 mm, 0], z: [0.9315, -0.3639, 0], x: [0.3639, 0.9315, 0])
+  sketch rear_plan on rear { cap = circle(d: 8 mm, center: [8 mm, 20 mm]) }
+  rear_cap = extrude(rear_plan, 3 mm, down: true)
+  frame inside = place(origin: [38.565 mm, -129.872 mm, 0], z: [0.9315, -0.3639, 0], x: [0.3639, 0.9315, 0])
+  sketch nut_plan on inside { nut = move(ngon(6, across: 11 mm), by: [8 mm, 20 mm]) - circle(d: 7.4 mm, center: [8 mm, 20 mm]) }
+  nut = extrude(nut_plan, 2 mm, down: true)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

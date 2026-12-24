@@ -1,0 +1,12 @@
+partdown 3
+part "Мікроперемикач D2F" {
+  material "ABS"
+  color "#3b3e42"
+  bought
+  sketch plan on yz { b = rect(12.8 mm, 6.4 mm, center: [0, 0]) }
+  body = extrude(plan, 5.8 mm, both: true)
+  sketch lever_plan on yz { l = polygon([[4 mm, 3 mm], [4.6 mm, 3 mm], [-4.2 mm, 7.4 mm], [-5.2 mm, 7.4 mm]]) }
+  lever = extrude(lever_plan, 1.2 mm, both: true)
+  color lever "#c9cdd2"
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -1,0 +1,12 @@
+partdown 3
+part "Плата двох датчиків Холла" {
+  material "FR4" (density: 0.00185 g/mm3)
+  color "#1f6b4a"
+  bought
+  sketch plan on xy(25 mm) { b = rect(12 mm, 36 mm, center: [0, -188.5 mm], corner: 1 mm) }
+  board = extrude(plan, 1.6 mm)
+  sketch s_plan on board.top { s = rect(4 mm, 3 mm, center: [0, -183 mm]) + rect(4 mm, 3 mm, center: [0, -195 mm]) }
+  sensors = extrude(s_plan, 1.4 mm)
+  color sensors "#3b3e42"
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

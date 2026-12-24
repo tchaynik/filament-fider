@@ -1,0 +1,16 @@
+partdown 3
+part "Панельний подовжувач Type-C" {
+  // rough: гніздо з вушками на короткому кабелі до плати ESP32, показано габаритами
+  material "ABS"
+  color "#3b3e42"
+  bought
+  frame inside = place(origin: [38.612 mm, -129.890 mm, 0], z: [0.9315, -0.3639, 0], x: [0.3639, 0.9315, 0])
+  sketch ear_plan on inside { ears = slot(from: [-13.1 mm, 37 mm], to: [3.9 mm, 37 mm], width: 7 mm) - circle(d: 3 mm, center: [-13.1 mm, 37 mm]) - circle(d: 3 mm, center: [3.9 mm, 37 mm]) }
+  ears = extrude(ear_plan, 3 mm, down: true)
+  sketch nose_plan on inside { nose = slot(from: [-7.4 mm, 37 mm], to: [-1.8 mm, 37 mm], width: 3.4 mm) - slot(from: [-7.4 mm, 37 mm], to: [-1.8 mm, 37 mm], width: 2.6 mm) }
+  nose = extrude(nose_plan, 3 mm)
+  frame behind = place(origin: [36.330 mm, -128.999 mm, 0], z: [0.9315, -0.3639, 0], x: [0.3639, 0.9315, 0])
+  sketch body_plan on behind { body = rect(13 mm, 7 mm, center: [-4.6 mm, 37 mm], corner: 1 mm) }
+  body = extrude(body_plan, 10 mm, down: true)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

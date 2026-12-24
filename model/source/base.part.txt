@@ -1,0 +1,40 @@
+partdown 3
+part "Основа з ложами котушок" {
+  material "PETG"
+  color "#d8d4ca"
+  made by print
+  or made by print(process: "SLS"), material "PA12"
+  param half_w = 118 mm "Половина ширини"
+  param wall_h = 38 mm in 36..45 mm "Висота стінок біля роликів"
+  param floor_t = 4 mm in 3..6 mm "Товщина дна"
+  let side = formula(is: polygon([[-50 mm, 0], [140 mm, 0], [140 mm, wall_h], [112 mm, wall_h], [98 mm, 15 mm], [34 mm, 15 mm], [20 mm, wall_h], [-12 mm, wall_h], [-50 mm, 12 mm]], corner: [0, 0, 8 mm, 10 mm, 10 mm, 10 mm, 10 mm, 10 mm, 8 mm]))
+  // Дно з вікном, щоб не витрачати зайвий пластик
+  sketch floor_plan on xy {
+    all = rect(2 * half_w, 190 mm, center: [0, 45 mm], corner: 3 mm)
+    window = rect(82 mm, 74 mm, center: [58 mm, 66 mm], corner: 12 mm)
+    outline = all - window - mirror(window, across: y)
+  }
+  floor = extrude(floor_plan, floor_t)
+  // Бокові стінки та перегородка тримають осі роликів
+  sketch right_plan on yz(half_w - 5 mm) { outline = side() }
+  right_wall = extrude(right_plan, 5 mm)
+  sketch left_plan on yz(-half_w) { outline = side() }
+  left_wall = extrude(left_plan, 5 mm)
+  sketch mid_plan on yz(-2.5 mm) { outline = side() }
+  mid_wall = extrude(mid_plan, 5 mm)
+  // Відкриті пази: вісь кладеться зверху без інструменту
+  sketch slots_plan on yz(half_w - 2.2 mm) {
+    front_slot = slot(from: [4 mm, 24 mm], to: [4 mm, 70 mm], width: 8.3 mm)
+    back_slot = slot(from: [128 mm, 24 mm], to: [128 mm, 70 mm], width: 8.3 mm)
+  }
+  axle_slots = cut(slots_plan, depth: 2 * half_w - 4.4 mm)
+  // Язики для кріплення модуля подачі
+  sketch tongue_plan on xy(4 mm) {
+    tongue = rect(18 mm, 26 mm, center: [35 mm, -53 mm], corner: 2 mm)
+    outline = tongue + mirror(tongue, across: y)
+  }
+  tongues = extrude(tongue_plan, 4 mm)
+  tongue_screws = hole(tongues.top, at: [[35 mm, -60 mm], [-35 mm, -60 mm]], d: 4 mm)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  check min_wall >= 1.5 mm
+}
