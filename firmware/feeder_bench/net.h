@@ -90,17 +90,29 @@ struct WifiPlan {
   void enter(Wifi w, uint32_t ms) { mode = w; since_ = ms; turn++; }
 };
 
-// Кнопка BOOT: коротке натискання, утримання 10 с і 20 с. Від 3 до 10 с нічого, щоб не помилитись.
+// Що індикатор показує про Wi-Fi, поки тримають BOOT і ще 2 с після.
+enum class Hint : uint8_t { None, On, Off, Standard, BlinkOwn, BlinkStandard };
+
+// Кнопка BOOT. Дію вибирає час утримання, а виконується вона, коли кнопку відпустили.
 struct BootButton {
-  enum Press { None, Short, Hold10, Hold20 };
-  Press update(float dt, bool down) {
+  enum Press { None, Toggle, StandardNet, ResetAdmin };  // до 10 с, 10–20 с, від 20 с
+  Hint hint = Hint::None;
+
+  // wifiOn, standard: чи ввімкнено Wi-Fi і чи це стандартна мережа, до виконання дії.
+  Press update(float dt, bool down, bool wifiOn, bool standard) {
+    if (down) {
+      held_ += dt;
+      hint = held_ < 10 ? (wifiOn ? Hint::Off : Hint::On) : held_ < 20 ? Hint::Standard : standard ? Hint::BlinkStandard : Hint::BlinkOwn;
+      left_ = 2;
+      return None;
+    }
     float was = held_;
-    held_ = down ? held_ + dt : 0;
-    if (!down) return was > 0 && was < 3 ? Short : None;
-    return was < 10 && held_ >= 10 ? Hold10 : was < 20 && held_ >= 20 ? Hold20 : None;
+    held_ = 0;
+    if (was > 0) return was < 10 ? Toggle : was < 20 ? StandardNet : ResetAdmin;
+    if (left_ > 0 && (left_ -= dt) <= 0) hint = Hint::None;
+    return None;
   }
-  int stage() const { return held_ >= 20 ? 2 : held_ >= 10 ? 1 : 0; }  // що вже досягнуто, для світлодіода
 
  private:
-  float held_ = 0;
+  float held_ = 0, left_ = 0;
 };

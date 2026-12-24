@@ -21,7 +21,7 @@ try:
     port = os.ttyname(b)
     with feeder.Feeder(port, log=False) as f:
         assert f.send("status")["state"] == "EMPTY"
-        assert len(f.send("get")) == 17
+        assert len(f.send("get")) == 18
         assert f.send("set run 9")["run"]["value"] == 0.7  # межа струму діє
         for wrong in ("set nope 1", "feed 9999", "дурниця", "x" * 200):
             try:

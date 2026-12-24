@@ -2,6 +2,7 @@
 // Плата в Arduino IDE: "ESP32S3 Dev Module", USB CDC On Boot: Enabled.
 #include <Preferences.h>
 #include "feeder.h"
+#include "light.h"
 #include "shell.h"
 #include "tmc2209.h"
 #include "web.h"
@@ -11,9 +12,9 @@ const int HALL_REAR = 1, HALL_FRONT = 2;
 const int PIN_STEP = 4, PIN_DIR = 5, PIN_EN = 6;
 const int SWITCH_IN = 12, BUTTON = 15;
 const int TMC_TX = 17, TMC_RX = 18;
-const int LED = 38;
+const int LIGHT = 38;     // індикатор на кришці: один WS2812B зі стрічки
 const int BOOT = 0;       // під час роботи вмикає Wi-Fi, затиснута при ввімкненні: режим прошивання
-const int RGB_LED = 48;   // світлодіод на платі: синій, коли Wi-Fi увімкнено
+const int RGB_LED = 48;   // такий самий світлодіод на платі, повторює індикатор
 
 // Струм, швидкості й напрямок задаються на сторінці Wi-Fi, початкові значення в config.h і feeder.h
 const float R_SENSE = 0.11;                   // резистори на модулі драйвера, Ом
@@ -182,7 +183,6 @@ void setup() {
   pinMode(PIN_EN, OUTPUT);
   pinMode(PIN_STEP, OUTPUT);
   pinMode(PIN_DIR, OUTPUT);
-  pinMode(LED, OUTPUT);
   pinMode(SWITCH_IN, INPUT_PULLUP);
   pinMode(BUTTON, INPUT_PULLUP);
   pinMode(BOOT, INPUT_PULLUP);
@@ -234,21 +234,11 @@ void loop() {
     boot = raw;
     bootS = 0;
   }
-  switch (bootButton.update(dt, boot)) {
-    case BootButton::Short: web::wanted = !web::wanted; break;
-    case BootButton::Hold10: web::hold = true; break;         // стандартна мережа
-    case BootButton::Hold20: web::resetAdmin = true; break;   // пароль admin знову admin
+  switch (bootButton.update(dt, boot, web::wanted, wifiMode == Wifi::Standard)) {
+    case BootButton::Toggle: web::wanted = !web::wanted; break;
+    case BootButton::StandardNet: web::hold = true; break;
+    case BootButton::ResetAdmin: web::resetAdmin = true; break;  // мережа лишається як була
     default: break;
-  }
-  static int stageShown = 0;
-  int stage = bootButton.stage();
-  if (wifiMode != wifiShown || stage != stageShown) {
-    stageShown = stage;
-    // Поки тримають BOOT: 10 с фіолетовий, 20 с білий. Потім синій: Wi-Fi працює, жовтий: під'єднується, фіолетовий: стандартна мережа.
-    bool std = wifiMode == Wifi::Standard, wait = wifiMode == Wifi::Connecting;
-    if (stage == 2) rgbLedWrite(RGB_LED, 40, 40, 40);
-    else if (stage == 1) rgbLedWrite(RGB_LED, 20, 0, 30);
-    else rgbLedWrite(RGB_LED, std || wait ? 20 : 0, wait ? 15 : 0, wifiMode == Wifi::Off || wait ? 0 : 30);
   }
   if (wifiMode != wifiShown) {
     wifiShown = wifiMode;
@@ -312,7 +302,11 @@ void loop() {
   if (netUnsaved && stepRate == 0) saveNet();
   if (usersUnsaved && stepRate == 0) saveUsers();
 
-  // Світить: подача. Блимає: потрібна увага.
-  bool trouble = !driverOk || feeder.state == State::Jam || feeder.state == State::NoSensor;
-  digitalWrite(LED, trouble ? (millis() / 200) % 2 : on);
+  static Color shown = {1, 2, 3};  // неможливий колір, щоб перший раз записати
+  Color c = light(showOf(feeder.state, driverOk), bootButton.hint, millis(), config.brightness / 100);
+  if (!(c == shown)) {
+    shown = c;
+    rgbLedWriteOrdered(LIGHT, LED_COLOR_ORDER_GRB, c.r, c.g, c.b);
+    rgbLedWrite(RGB_LED, c.r, c.g, c.b);
+  }
 }

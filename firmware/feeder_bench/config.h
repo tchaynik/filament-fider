@@ -11,6 +11,7 @@ struct Config {
   float invertDir = 0;    // 1, якщо крутить назад
   float mmPerRev = 6.9f;  // нитки за оберт мотора екструдера K1 (rotation_distance у прошивці K1)
   float stealth = 0;      // 1: StealthChop, лише в ньому видно навантаження. 0: SpreadCycle, як у K1
+  float brightness = 40;  // індикатор, %
   Carriage carriage;      // калібрування каретки
 };
 
@@ -30,6 +31,7 @@ inline const Field FIELDS[] = {
     {"run", "Струм мотора, А", 0.1f, 0.7f, 0.05f, [](Config& c) -> float& { return c.runAmps; }},
     {"hold", "Струм утримання, А", 0.05f, 0.5f, 0.05f, [](Config& c) -> float& { return c.holdAmps; }},
     {"inv", "Зворотний напрямок (0 або 1)", 0, 1, 1, [](Config& c) -> float& { return c.invertDir; }},
+    {"light", "Яскравість індикатора, %", 0, 100, 5, [](Config& c) -> float& { return c.brightness; }},
     {"full", "Каретка попереду: мотор стоїть", 0.55f, 0.9f, 0.01f, [](Config& c) -> float& { return c.feed.fullAt; }, false},
     {"hungry", "Каретка позаду: повна швидкість", 0.1f, 0.45f, 0.01f, [](Config& c) -> float& { return c.feed.hungryAt; }, false},
     {"debounce", "Фільтр вхідного датчика, с", 0.01f, 1, 0.01f, [](Config& c) -> float& { return c.feed.debounceS; }, false},

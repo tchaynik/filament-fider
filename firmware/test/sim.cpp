@@ -2,8 +2,10 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <string>
 #include "../feeder_bench/config.h"
 #include "../feeder_bench/cli.h"
+#include "../feeder_bench/light.h"
 #include "../feeder_bench/tmc2209.h"
 struct Rig { Feeder f; float p=8, fed=0, t=0, lo=99, hi=-99; bool jam=false;
   void run(float s, float pull, bool fil=true, bool btn=false, bool ok=true){ lo=99;hi=-99;
@@ -54,7 +56,18 @@ int main(){
     w.reload(); go(5,true,true,false); assert(w.mode==Wifi::Connecting); go(5,true,true,true); assert(w.mode==Wifi::Client); assert(go(3600,true,true,true,false,9000000) && w.mode==Wifi::Client);
     go(30,true,true,false); assert(w.mode==Wifi::Client); go(40,true,true,false); assert(w.mode==Wifi::Standard); go(3000,true,true,false,true); assert(w.mode==Wifi::Standard); go(302,true,true,false); assert(w.mode==Wifi::Connecting); go(25,true,true,false); assert(w.mode==Wifi::Standard);
     uint32_t turn=w.turn; w.hold(); go(1,true,true,false); assert(w.mode==Wifi::Standard && w.turn!=turn); go(605,true,true,true,false,700000); assert(w.mode==Wifi::Client && !w.forced); }
-  { BootButton b; auto press=[&](float s){for(float t=0;t<s;t+=.002f) b.update(.002f,true);}; auto up=[&]{return b.update(.002f,false);};
-    press(.2f); assert(up()==BootButton::Short && up()==0); press(5); assert(b.stage()==0 && up()==0); press(12); assert(b.stage()==1 && up()==0); press(21); assert(b.stage()==2 && up()==0 && b.stage()==0);
-    int n[4]={0}; for(int i=0;i<15000;i++) n[b.update(.002f,true)]++; assert(n[BootButton::Hold10]==1 && n[BootButton::Hold20]==1 && n[BootButton::Short]==0); }
+  { BootButton b; bool on=false, std=false; auto hold=[&](float s){for(float t=0;t<s;t+=.002f) assert(b.update(.002f,true,on,std)==0); return b.hint;}; auto up=[&]{return b.update(.002f,false,on,std);};
+    auto rest=[&](float s){for(float t=0;t<s;t+=.002f) assert(up()==0); return b.hint;};
+    assert(hold(.2f)==Hint::On && up()==BootButton::Toggle); on=true; assert(rest(1.9f)==Hint::On && rest(.2f)==Hint::None);
+    assert(hold(9)==Hint::Off && up()==BootButton::Toggle && rest(1)==Hint::Off); on=false;
+    assert(hold(12)==Hint::Standard && up()==BootButton::StandardNet && rest(1)==Hint::Standard);
+    on=true; assert(hold(21)==Hint::BlinkOwn && up()==BootButton::ResetAdmin && rest(1)==Hint::BlinkOwn && rest(2)==Hint::None); std=true; assert(hold(25)==Hint::BlinkStandard && up()==BootButton::ResetAdmin); }
+  // індикатор: режими різняться і без кольору, лише яскравістю в часі
+  { auto see=[](Show s,Hint h){std::string p; for(uint32_t t=0;t<12000;t+=20){Color c=light(s,h,t,.4f); p+=s==Show::Idle&&h==Hint::None?char('a'+c.r/8):char('0'+(c.r+c.g+c.b?1:0));} return p;};
+    std::string seen[5];
+    for(int i=0;i<5;i++){ seen[i]=see((Show)i,Hint::None); for(int j=0;j<i;j++) assert(seen[i]!=seen[j]); }
+    const Color green={0,200,30}, red={255,0,0}, dark={0,0,0};
+    for(int i=0;i<5;i++) assert(light((Show)i,Hint::On,400,1)==green && light((Show)i,Hint::Off,0,1)==dark && light((Show)i,Hint::Standard,400,1)==red && light((Show)i,Hint::BlinkOwn,0,1)==green && light((Show)i,Hint::BlinkOwn,400,1)==dark && light((Show)i,Hint::BlinkStandard,0,1)==red);
+    assert(light(Show::Feed,Hint::None,0,0)==dark);
+    assert(showOf(State::Jam,true)==Show::Trouble && showOf(State::Feed,false)==Show::Trouble && showOf(State::Done,true)==Show::Refill && showOf(State::Empty,true)==Show::Idle); }
   puts("усе пройшло"); }

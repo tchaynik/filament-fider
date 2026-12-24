@@ -1,0 +1,11 @@
+partdown 3
+part "Світлодіод WS2812B зі стрічки 60 шт/м" {
+  material "FR4" (density: 0.00185 g/mm3)
+  color "#f4f4f0"
+  bought
+  sketch strip_plan on xy(62.1 mm) { s = rect(10 mm, 16.6 mm) }
+  strip = extrude(strip_plan, 0.4 mm)
+  sketch led_plan on strip.top { led = rect(5 mm, 5 mm, corner: 0.4 mm) }
+  led = extrude(led_plan, 1.6 mm)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

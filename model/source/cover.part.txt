@@ -33,6 +33,12 @@ part "Кришка модуля подачі" {
   port_opening = cut(port_cut, depth: 10 mm)
   // Кнопки каналів A і B
   key_holes = hole(body.top, at: [[25 mm, -98 mm], [-25 mm, -98 mm]], d: 16.6 mm)
+  // Віконце індикатора режиму. Під ним напрямні, куди всувається шматок стрічки 10 мм з одним світлодіодом
+  light_hole = hole(body.top, at: [[0, -98 mm]], d: 8.4 mm)
+  sketch rails_plan on xy(60.6 mm) { rails = rect(1.6 mm, 18 mm, center: [6.2 mm, -98 mm]) + rect(1.6 mm, 18 mm, center: [-6.2 mm, -98 mm]) }
+  light_rails = extrude(rails_plan, 5.4 mm)
+  sketch lips_plan on xy(60.6 mm) { lips = rect(2.8 mm, 18 mm, center: [5.6 mm, -98 mm]) + rect(2.8 mm, 18 mm, center: [-5.6 mm, -98 mm]) }
+  light_lips = extrude(lips_plan, 1.2 mm)
   // Позначки каналів
   sketch marks on body.top { a = text("A", height: 7 mm, font: bold, at: [-25 mm, -117 mm], align: center) + text("B", height: 7 mm, font: bold, at: [25 mm, -117 mm], align: center) }
   letters = cut(marks, depth: 0.6 mm)

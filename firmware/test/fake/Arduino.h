@@ -41,8 +41,14 @@ inline void esp_fill_random(void* p, size_t n) {
   static uint32_t x = 1;
   for (size_t i = 0; i < n; i++) ((uint8_t*)p)[i] = (x = x * 1103515245 + 12345) >> 16;
 }
-#ifdef __GLIBC__
+// strlcpy є не всюди: у Windows немає, у Linux лише з glibc 2.38.
+#if defined(_WIN32)
+#define FAKE_STRLCPY
+#elif defined(__GLIBC__)
 #if !__GLIBC_PREREQ(2, 38)
-inline void strlcpy(char* d, const char* s, size_t n) { snprintf(d, n, "%s", s); }
+#define FAKE_STRLCPY
 #endif
+#endif
+#ifdef FAKE_STRLCPY
+inline void strlcpy(char* d, const char* s, size_t n) { snprintf(d, n, "%s", s); }
 #endif
