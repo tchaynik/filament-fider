@@ -17,9 +17,13 @@ part "Y-з'єднувач" {
   // Лійки на вході
   entry_funnels = hole(block.back, at: [[25 mm, 40 mm], [-25 mm, 40 mm]], d: bore, depth: 3 mm, countersink_d: 7 mm)
   rod_sockets = hole(block.front, at: [[10 mm, 40 mm], [-10 mm, 40 mm]], d: 4.1 mm, depth: 5 mm)
-  // Вікна датчиків: спільний канал і два виходи екструдерів
-  sketch sensor_plan on block.bottom { slot = rect(1.6 mm, 13 mm, center: [0, 145.5 mm]) + rect(1.6 mm, 13 mm, center: [24 mm, 84.5 mm]) + rect(1.6 mm, 13 mm, center: [-24 mm, 84.5 mm]) }
-  sensor_window = cut(sensor_plan, depth: 6 mm)
+  // Датчики нитки: кулька Ø7 знизу у вертикальному отворі, верхня половина не дає їй закрити канал
+  sketch ball_plan on block.bottom { b = repeat(circle(d: 7.3 mm), at: [[24.65 mm, 84.5 mm], [-24.65 mm, 84.5 mm], [0, 147 mm]]) }
+  ball_holes = cut(ball_plan, depth: 6 mm)
+  sketch stop_plan on xy(40.8 mm) { b = repeat(circle(d: 4 mm), at: [[24.65 mm, -84.5 mm], [-24.65 mm, -84.5 mm], [0, -147 mm]]) }
+  ball_stops = cut(stop_plan, depth: 0.8 mm)
+  // Гвинти M3 кутників мікроперемикачів
+  mount_taps = hole(block.bottom, at: [[12.25 mm, 85.5 mm], [12.25 mm, 92.5 mm], [-12.25 mm, 85.5 mm], [-12.25 mm, 92.5 mm], [12.4 mm, 139 mm], [12.4 mm, 146 mm]], d: 2.8 mm, depth: 5 mm)
   screws = hole(block.top, at: [[0, -91 mm], [12 mm, -157 mm], [-12 mm, -157 mm]], d: 3.4 mm)
   seam = split(by: xy(40 mm), half: half)
   frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])

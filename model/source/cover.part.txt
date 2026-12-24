@@ -22,8 +22,8 @@ part "Кришка модуля подачі" {
   nose_posts = extrude(nose_posts_plan, 47.5 mm)
   post_taps = hole(tall_posts.start, at: [[46 mm, 107 mm], [-46 mm, 107 mm]], d: 2.8 mm, depth: 14 mm)
   nose_taps = hole(nose_posts.start, at: [[20.8 mm, 206 mm], [-20.8 mm, 206 mm]], d: 2.8 mm, depth: 14 mm)
-  // Вікно для Y-з'єднувача й дротів моторів, виріз для носа
-  sketch back_cut on xz(90 mm) { doorway = rect(66 mm, 24 mm, center: [0, 34.5 mm], corner: 3 mm) }
+  // Вікно для Y-з'єднувача, мікроперемикачів A і B й дротів моторів, виріз для носа
+  sketch back_cut on xz(90 mm) { doorway = rect(66 mm, 30.5 mm, center: [0, 31.25 mm], corner: 3 mm) }
   back_openings = cut(back_cut, depth: 10 mm)
   sketch front_cut on xz(225 mm) { doorway = rect(28.6 mm, 48.8 mm, center: [0, 24.4 mm], corner: [0, 0, 3 mm, 3 mm]) }
   front_opening = cut(front_cut, depth: 12 mm)

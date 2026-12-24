@@ -1,0 +1,23 @@
+partdown 3
+part "Кутник мікроперемикача" {
+  material "PETG"
+  color "#f0703a"
+  made by print
+  // Три однакові. z = 0 це низ Y-з'єднувача, перемикач стоїть у x = 0. Друкувати поличкою на столі
+  param travel: length = 4 mm in 3..5 mm "Хід регулювання по висоті"
+  param hole_z: length = 8 mm "Отвори перемикача нижче Y-з'єднувача"
+  // Стінка, до якої притиснуто перемикач
+  sketch wall_plan on yz(-6.95 mm) { outline = rect(14 mm, 14 mm, center: [0, -7 mm]) }
+  wall = extrude(wall_plan, 4 mm)
+  // Поличка під два гвинти M3 × 8 у Y-з'єднувач
+  sketch shelf_plan on xy(-3.5 mm) { outline = rect(11 mm, 14 mm, center: [-12 mm, 0], corner: 1 mm) }
+  shelf = extrude(shelf_plan, 3.5 mm)
+  shelf_holes = hole(shelf.top, at: [[-12.4 mm, 3.5 mm], [-12.4 mm, -3.5 mm]], d: 3.4 mm)
+  // Два прорізи під гвинти M2, з внутрішнього боку пази тримають гайки 4 мм від прокручування
+  sketch slot_plan on yz(-7 mm) { s = slot(from: [3.25 mm, -hole_z - travel / 2], to: [3.25 mm, -hole_z + travel / 2], width: 2.3 mm) + slot(from: [-3.25 mm, -hole_z - travel / 2], to: [-3.25 mm, -hole_z + travel / 2], width: 2.3 mm) }
+  slots = cut(slot_plan, depth: 5 mm)
+  sketch nut_plan on yz(-7 mm) { n = rect(4.2 mm, travel + 5 mm, center: [3.25 mm, -hole_z]) + rect(4.2 mm, travel + 5 mm, center: [-3.25 mm, -hole_z]) }
+  nut_grooves = cut(nut_plan, depth: 1.65 mm)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  check min_wall >= 1.2 mm
+}

@@ -1,0 +1,10 @@
+partdown 3
+part "Кулька Ø7" {
+  material "304 stainless"
+  color "#c9cdd2"
+  bought
+  // Нитка тисне на кульку, кулька на пелюстку. Центр у положенні без нитки
+  sketch half on xz { h = circle(d: 7 mm) & rect(3.5 mm, 7 mm, center: [1.75 mm, 0]) }
+  ball = revolve(half, axis: y)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}
