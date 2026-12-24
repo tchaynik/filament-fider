@@ -26,6 +26,9 @@ class Shell {
   Shell(Board& b, Feeder& f, Config& c) : b_(b), f_(f), c_(c) {}
 
   void setJson() { json_ = true; }
+  // Хто надіслав наступний рядок. Через USB ім'я порожнє.
+  Role role = Role::Admin;
+  char who[17] = "";
 
   void put(char c) {
     if (!line_.put(c)) return;
@@ -163,6 +166,7 @@ class Shell {
     if (sscanf(line, " %11[a-zA-Z01]", word_) != 1) strcpy(word_, "?");
     cmd_ = word_;
     using cli::Op;
+    if (role < cli::need(r.op)) return reply("для вашої ролі ця команда закрита");
     switch (r.op) {
       case Op::None: return;
       case Op::Bad: return reply(r.error);
@@ -171,7 +175,9 @@ class Shell {
         if (json_) return reply("довідка лише в звичайному режимі: json off");
         b_.write(cli::HELP);
         return reply();
-      case Op::Json: json_ = r.what; period_ = 0; return reply();
+      case Op::Json:
+        if (!b_.streams() && !r.what) return reply("через HTTP відповіді завжди json");
+        json_ = r.what; period_ = 0; return reply();
       case Op::Status: return status();
       case Op::Watch:
       case Op::Plot:
@@ -183,6 +189,14 @@ class Shell {
       case Op::Auto:
         if (!b_.snapshot().driver) return reply("драйвер не відповідає");
         return reply(f_.start(b_.snapshot().fed) ? nullptr : "немає нитки на вході або мотор уже рухається");
+      case Op::Jog: {
+        Snapshot s = b_.snapshot();
+        if (!s.driver) return reply("драйвер не відповідає");
+        float mm = c_.feed.jogSpeed;  // близько секунди руху
+        const char* why = f_.move(mm < 20 ? mm : 20, c_.feed.jogSpeed, s.posOk, s.fed);
+        if (!why) { mine_ = true; end_ = MoveEnd::Running; }
+        return reply(why);
+      }
       case Op::Feed: {
         Snapshot s = b_.snapshot();
         if (!s.driver) return reply("драйвер не відповідає");
@@ -233,6 +247,19 @@ class Shell {
         beginData();
         if (json_) out("\"load\":%d,\"cs\":%d", sg, cs);
         else out("SG_RESULT %d (менше означає більше навантаження), струм %d з 31\n", sg, cs);
+        return endData();
+      }
+      case Op::User: {
+        if (r.what != 'i') return reply(b_.editUser(r, who));
+        Users u = b_.users();
+        beginData();
+        bool first = true;
+        for (const User& x : u.list) {
+          if (x.role == Role::None) continue;
+          if (json_) out("%s\"%s\":{\"role\":\"%s\",\"on\":%d}", first ? "" : ",", x.name, ROLE_KEYS[(int)x.role], x.on);
+          else out("%-16s %-8s %s\n", x.name, ROLE_KEYS[(int)x.role], x.on ? "" : "вимкнений");
+          first = false;
+        }
         return endData();
       }
       case Op::Wifi: {

@@ -1,0 +1,166 @@
+// Входи, ролі й права на справжніх обробниках web.h, без плати.
+#include <cassert>
+#include <cctype>
+#include "../feeder_bench/shell.h"
+#include "WebServer.h"
+#include "../feeder_bench/web.h"
+
+struct Board {
+  std::string out;
+  uint32_t ms() { return millis(); }
+  void write(const char* s) { out += s; }
+  int room() { return 0; }
+  bool linked() { return true; }
+  bool streams() { return false; }
+  Snapshot snapshot() { return {0.5f, 0, 0, 0, 0, true, true, true, false, Wifi::Ap}; }
+  bool reg(uint8_t, uint32_t& v) { v = 0; return true; }
+  const char* trouble(uint32_t) { return ""; }
+  void changed() {}
+  bool calibrate(char) { return true; }
+  bool driver() { return true; }
+  void wifi(const cli::Request&) {}
+  WifiInfo wifiInfo() { return {Wifi::Ap, "x", "", false}; }
+  Users users() { return web::users; }
+  const char* editUser(const cli::Request& r, const char* me) {
+    Secret s = web::makeSecret(r.pass);
+    web::Guard g;
+    return ::editUser(web::users, r.what, r.user, r.role, s, r.name, me);
+  }
+} board;
+Feeder feeder;
+Config config;
+Shell<Board> shell(board, feeder, config);
+
+typedef std::map<std::string, std::string> Args;
+std::string sid;  // чий браузер
+int req(HTTPMethod m, const char* path, Args a = {}, const char* origin = "http://podavach.local") {
+  WebServer& s = web::server;
+  s.args = a;
+  s.in = {{"Cookie", "other=1; sid=" + sid}, {"Origin", origin}};
+  s.out.clear();
+  s.how = m;
+  s.path = path;
+  s.code = 0;
+  s.routes[m].at(path)();
+  return s.code;
+}
+int post(const char* p, Args a) { return req(HTTP_POST, p, a); }
+std::string run(const char* line) {
+  int c = req(HTTP_POST, "/cli", {{"plain", line}});
+  return c == 200 ? web::server.body : std::to_string(c);
+}
+bool ok(const char* line) { return run(line).find("\"ok\":true") != std::string::npos; }
+bool login(const char* n, const char* p) {
+  sid = "";
+  if (post("/login", {{"name", n}, {"pass", p}}) != 303) return false;
+  sid = web::server.out["Set-Cookie"].substr(4, 32);
+  return true;
+}
+bool act(const char* what, const char* name, Args more = {}) {
+  more["do"] = what;
+  more["name"] = name;
+  return post("/users", more) == 303;
+}
+
+int main() {
+  shell.setJson();
+  mainLoop = [] {
+    feeder.update(0.1f, true, false, true, 0.5f, 0);
+    if (web::job != web::Job::Waiting) return;
+    board.out = "";
+    shell.role = web::lineRole;
+    strcpy(shell.who, web::lineUser);
+    for (char* p = web::line; *p; p++) shell.put(*p);
+    shell.put('\n');
+    web::answer = board.out;
+    web::job = web::Job::Done;
+  };
+  web::begin();
+  web::users.setSecret("admin", web::makeSecret("admin"));
+  mainLoop();
+
+  // без входу нічого
+  for (auto p : {"/", "/settings", "/wifi", "/users", "/password"}) assert(req(HTTP_GET, p) == 303 && web::server.out["Location"] == "/login");
+  assert(req(HTTP_GET, "/state") == 401);
+  for (auto p : {"/save", "/wifi", "/users", "/password", "/cli"}) assert(post(p, {{"plain", "status"}}) == 401);
+  assert(!login("admin", "") && !login("admin", "nope") && !login("ghost", "") && !login("", ""));
+
+  assert(login("admin", "admin"));
+  assert(act("add", "vera", {{"pass", "1111"}, {"role", "viewer"}}) && act("add", "oleh", {{"pass", "2222"}, {"role", "operator"}}) &&
+         act("add", "eva", {{"pass", "3333"}, {"role", "expert"}}) && web::usersChanged);
+  assert(!act("add", "vera", {{"pass", "1111"}, {"role", "admin"}}) && !act("add", "<b>", {{"pass", "1111"}, {"role", "viewer"}}) &&
+         !act("add", "x", {{"pass", "1"}, {"role", "viewer"}}) && !act("add", "x", {{"pass", "1111"}, {"role", "none"}}) && !act("щось", "vera"));
+
+  // ролі: сторінки й команди
+  struct { const char *name, *pass; int level; } people[] = {{"vera", "1111", 1}, {"oleh", "2222", 2}, {"eva", "3333", 3}, {"admin", "admin", 4}};
+  struct { const char* line; int need; } lines[] = {{"status", 1}, {"ping", 1}, {"jog", 2}, {"stop", 2}, {"auto", 2}, {"stop", 2}, {"get", 3}, {"set run 0.5", 3},
+      {"feed 1 10", 3}, {"stop", 2}, {"cal zero", 3}, {"regs", 3}, {"defaults", 3}, {"driver", 3}, {"wifi", 4}, {"wifi off", 4}, {"user", 4}, {"user off vera", 4}, {"user on vera", 4}};
+  for (auto& p : people) {
+    assert(login(p.name, p.pass));
+    assert(req(HTTP_GET, "/") == 200 && req(HTTP_GET, "/state") == 200);
+    assert((web::server.routes[HTTP_GET]["/"](), (web::server.body.find("c('stop')") != std::string::npos) == (p.level >= 2)));
+    assert(req(HTTP_GET, "/settings") == (p.level >= 3 ? 200 : 403) && post("/save", {}) == (p.level >= 3 ? 303 : 403));
+    assert(req(HTTP_GET, "/wifi") == (p.level >= 4 ? 200 : 403) && req(HTTP_GET, "/users") == (p.level >= 4 ? 200 : 403));
+    if (p.level < 4) assert(post("/wifi", {}) == 403 && !act("role", p.name, {{"role", "admin"}}));
+    for (auto& l : lines) {
+      bool good = ok(l.line);
+      if (good != (p.level >= l.need)) { printf("%s: %s -> %s\n", p.name, l.line, run(l.line).c_str()); return 1; }
+      if (feeder.motorOn()) mainLoop();
+    }
+  }
+  // чужа сторінка
+  assert(req(HTTP_POST, "/cli", {{"plain", "stop"}}, "http://evil.example") == 403);
+
+  // адмін сам собі: лише пароль
+  assert(!act("off", "admin") && !act("del", "admin") && !act("name", "admin", {{"to", "boss"}}) && !act("role", "admin", {{"role", "viewer"}}));
+  assert(!ok("user off admin") && !ok("user del admin") && !ok("user name admin boss") && !ok("user role admin expert"));
+
+  // старий вхід перестає діяти одразу
+  std::string admin = sid;
+  auto dies = [&](const char* pass, std::function<bool()> f) {
+    sid = admin;
+    assert(act("on", "vera") && act("role", "vera", {{"role", "viewer"}}) && act("pass", "vera", {{"pass", pass}}));
+    assert(login("vera", pass) && ok("status"));
+    std::string v = sid;
+    sid = admin;
+    assert(f());
+    sid = v;
+    return req(HTTP_GET, "/state") == 401;
+  };
+  assert(dies("1111", [] { return act("off", "vera"); }) && !login("vera", "1111"));
+  assert(dies("1111", [] { return act("pass", "vera", {{"pass", "9999"}}); }));
+  assert(dies("1111", [] { return act("name", "vera", {{"to", "vira"}}); }) && login("vira", "1111"));
+  sid = admin; assert(act("name", "vira", {{"to", "vera"}}));
+  assert(!dies("1111", [] { return act("role", "vera", {{"role", "expert"}}); }) && ok("get"));  // роль змінилась без нового входу
+  assert(dies("1111", [] { return act("del", "vera"); }));
+
+  // свій пароль
+  assert(login("eva", "3333") && post("/password", {{"old", "xxxx"}, {"pass", "4444"}}) == 400 && post("/password", {{"old", "3333"}, {"pass", "4"}}) == 400);
+  assert(post("/password", {{"old", "3333"}, {"pass", "4444"}}) == 303 && req(HTTP_GET, "/state") == 401 && !login("eva", "3333") && login("eva", "4444"));
+  assert(post("/logout", {}) == 303 && req(HTTP_GET, "/state") == 401);
+
+  // основного admin не змінить ніхто, навіть інший адмін чи USB, крім пароля
+  sid = admin;
+  assert(act("add", "boss", {{"pass", "5555"}, {"role", "admin"}}) && login("boss", "5555"));
+  for (auto who : {"admin", "boss"}) assert(!act("off", who) && !act("del", who) && !act("name", who, {{"to", "q"}}) && !act("role", who, {{"role", "viewer"}}));
+  Users& u = web::users;
+  assert(u.setOn("admin", false, "") && u.remove("admin", "") && u.setRole("admin", Role::Viewer, "") && u.rename("admin", "q", "") && u.valid());
+  assert(act("pass", "admin", {{"pass", "7777"}}) && !login("admin", "admin") && login("admin", "7777"));
+  assert(act("off", "boss") && act("on", "boss") && !act("name", "boss", {{"to", "admin"}}));
+
+  // BOOT 20 с: лише пароль admin, інші лишаються; зайвих користувачів не додати
+  web::edit('p', "admin", Role::Admin, web::makeSecret("admin"), "", "");
+  assert(login("boss", "5555") && login("eva", "4444") && login("admin", "admin"));
+  for (auto n : {"a1", "a2", "a3", "a4"}) assert(act("add", n, {{"pass", "1111"}, {"role", "viewer"}}));
+  assert(!act("add", "a5", {{"pass", "1111"}, {"role", "viewer"}}) && u.valid());
+
+  // перебір паролів і давній вхід
+  sid = "";
+  for (int i = 0; i < 5; i++) assert(!login("admin", "bad"));
+  assert(post("/login", {{"name", "admin"}, {"pass", "admin"}}) == 429);
+  fakeMs += 6000;
+  assert(login("admin", "admin"));
+  fakeMs += Sessions::IDLE_MS + 1;
+  assert(req(HTTP_GET, "/state") == 401);
+  puts("усе пройшло");
+}

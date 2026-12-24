@@ -64,6 +64,18 @@ try:
     class Page(BaseHTTPRequestHandler):
         def do_POST(self):
             line = self.rfile.read(int(self.headers["Content-Length"]))
+            if self.path == "/login":
+                good = line == b"name=admin&pass=a%26+b"
+                self.send_response(303 if good else 401)
+                if good:
+                    self.send_header("Set-Cookie", "sid=" + "a" * 32 + "; HttpOnly")
+                    self.send_header("Location", "/")
+                self.end_headers()
+                return
+            if self.headers["Cookie"] != "sid=" + "a" * 32:
+                self.send_response(401)
+                self.end_headers()
+                return
             link.s.write(line + b"\n")
             while True:
                 m = link._read()
@@ -79,7 +91,18 @@ try:
 
     web = HTTPServer(("127.0.0.1", 0), Page)
     threading.Thread(target=web.serve_forever, daemon=True).start()
-    with feeder.HttpFeeder(f"127.0.0.1:{web.server_port}") as f:
+    host = f"127.0.0.1:{web.server_port}"
+    feeder.SESSIONS = Path("/tmp/feeder-sessions-test.json")
+    feeder.SESSIONS.unlink(missing_ok=True)
+    for wrong in (lambda: feeder.HttpFeeder(host), lambda: feeder.login(host, "admin", "nope")):
+        try:
+            wrong()
+        except feeder.FeederError:
+            continue
+        raise AssertionError("увійшло без пароля")
+    feeder.login(host, "admin", "a& b")
+    assert "b" not in feeder.SESSIONS.read_text()
+    with feeder.HttpFeeder(host) as f:
         fed = f.send("status")["fed"]
         assert f.feed(10, 10)["event"] == "move_ok" and abs(f.send("status")["fed"] - fed - 10) < 0.1
         assert f.auto(1)["state"] == "FEED" and f.send("status")["state"] == "EMPTY"

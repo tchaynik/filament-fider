@@ -28,9 +28,9 @@ bool driverOk = false;
 Config config;
 NetConfig net;
 bool newDriver = false;  // струм, напрямок і режим міняємо лише на стоячому моторі
-bool toPage = false;   // сторінці Wi-Fi потрібна свіжа копія налаштувань
-bool netUnsaved = false, netToWeb = false;
-bool unsaved = false;  // у пам'ять пишемо лише коли мотор стоїть, бо запис гальмує кроки
+bool toPage = false;     // сторінці Wi-Fi потрібна свіжа копія налаштувань
+bool netUnsaved = false, netToWeb = false, usersUnsaved = false;
+bool unsaved = false;    // у пам'ять пишемо лише коли мотор стоїть, бо запис гальмує кроки
 
 // Кроки рахує переривання, тому швидкість не залежить від решти програми.
 volatile uint32_t stepRate = 0;  // кроків за секунду
@@ -88,6 +88,23 @@ void saveAll() {
   unsaved = false;
 }
 
+void loadUsers() {
+  Users u;
+  if (store.getBytesLength("users") != sizeof u || store.getBytes("users", &u, sizeof u) != sizeof u || !u.valid()) {
+    u = Users();
+    u.setSecret("admin", web::makeSecret("admin"));
+    usersUnsaved = true;
+  }
+  web::users = u;
+}
+
+void saveUsers() {
+  Users u;
+  { web::Guard g; u = web::users; }
+  store.putBytes("users", &u, sizeof u);
+  usersUnsaved = false;
+}
+
 void saveNet() {
   store.putBool("wclient", net.client);
   store.putString("wssid", net.ssid);
@@ -126,6 +143,15 @@ struct Hardware {
   bool calibrate(char c) { return ::calibrate(c); }
   bool driver() { applyDriver(); return driverOk; }
   WifiInfo wifiInfo() { return {wifiMode, net.ssid, wifiAddress, net.client}; }
+  Users users() { web::Guard g; return web::users; }
+  const char* editUser(const cli::Request& r, const char* me) {
+    Secret s;
+    if (r.pass[0]) s = web::makeSecret(r.pass);
+    web::Guard g;
+    const char* why = ::editUser(web::users, r.what, r.user, r.role, s, r.name, me);
+    if (!why) usersUnsaved = true;
+    return why;
+  }
   void wifi(const cli::Request& r) {
     if (r.what < 2) { web::wanted = r.what; return; }
     if (r.what == 'r') net = NetConfig();
@@ -176,6 +202,7 @@ void setup() {
   web::begin();
   web::config = config;
   web::net = net;
+  loadUsers();
   web::wanted = net.client;  // власну точку доступу вмикає кнопка BOOT
   web::start();
   httpShell.setJson();
@@ -209,14 +236,22 @@ void loop() {
   }
   switch (bootButton.update(dt, boot)) {
     case BootButton::Short: web::wanted = !web::wanted; break;
-    case BootButton::Long: web::hold = true; break;
+    case BootButton::Hold10: web::hold = true; break;         // стандартна мережа
+    case BootButton::Hold20: web::resetAdmin = true; break;   // пароль admin знову admin
     default: break;
+  }
+  static int stageShown = 0;
+  int stage = bootButton.stage();
+  if (wifiMode != wifiShown || stage != stageShown) {
+    stageShown = stage;
+    // Поки тримають BOOT: 10 с фіолетовий, 20 с білий. Потім синій: Wi-Fi працює, жовтий: під'єднується, фіолетовий: стандартна мережа.
+    bool std = wifiMode == Wifi::Standard, wait = wifiMode == Wifi::Connecting;
+    if (stage == 2) rgbLedWrite(RGB_LED, 40, 40, 40);
+    else if (stage == 1) rgbLedWrite(RGB_LED, 20, 0, 30);
+    else rgbLedWrite(RGB_LED, std || wait ? 20 : 0, wait ? 15 : 0, wifiMode == Wifi::Off || wait ? 0 : 30);
   }
   if (wifiMode != wifiShown) {
     wifiShown = wifiMode;
-    // Синій: працює. Жовтий: під'єднується. Фіолетовий: стандартна мережа.
-    bool std = wifiShown == Wifi::Standard, wait = wifiShown == Wifi::Connecting;
-    rgbLedWrite(RGB_LED, std || wait ? 20 : 0, wait ? 15 : 0, wifiShown == Wifi::Off || wait ? 0 : 30);
     char text[48];
     snprintf(text, sizeof text, "%s %s", name(wifiShown), wifiAddress);
     shell.event("wifi", text);
@@ -246,24 +281,20 @@ void loop() {
   digitalWrite(PIN_EN, on ? LOW : HIGH);
 
   // Обмін зі сторінкою. Швидкості діють одразу, струм, напрямок і режим після зупинки мотора.
-  char todo = 0;
   bool fresh = false, request = false;
   static char line[sizeof web::line];
   if (xSemaphoreTake(web::lock, 0)) {
     web::live = {feeder.state, pos, v, fed, posOk, filament, driverOk};
-    todo = web::command;
-    web::command = 0;
     if (web::changed) { config = web::config; web::changed = false; fresh = true; }
     else if (toPage) { web::config = config; toPage = false; }
+    if (web::usersChanged) { web::usersChanged = false; usersUnsaved = true; }
     if (web::netChanged) { net = web::net; web::netChanged = false; netUnsaved = true; netToWeb = false; }
     else if (netToWeb) { web::net = net; web::reload = true; netToWeb = false; }
     wifiMode = web::mode;
     strcpy(wifiAddress, web::address);
-    if (web::job == web::Job::Waiting) { strcpy(line, web::line); web::job = web::Job::Running; request = true; }
+    if (web::job == web::Job::Waiting) { strcpy(line, web::line); httpShell.role = web::lineRole; strcpy(httpShell.who, web::lineUser); web::job = web::Job::Running; request = true; }
     xSemaphoreGive(web::lock);
   }
-  if (todo == 's') feeder.stop();
-  else if (todo) calibrate(todo);
   if (fresh) { feeder.cfg = config.feed; newDriver = unsaved = true; }
   if (request) {
     http.out = "";
@@ -279,6 +310,7 @@ void loop() {
   if (newDriver && stepRate == 0) applyDriver();
   if (unsaved && stepRate == 0) saveAll();
   if (netUnsaved && stepRate == 0) saveNet();
+  if (usersUnsaved && stepRate == 0) saveUsers();
 
   // Світить: подача. Блимає: потрібна увага.
   bool trouble = !driverOk || feeder.state == State::Jam || feeder.state == State::NoSensor;

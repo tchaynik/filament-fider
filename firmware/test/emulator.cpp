@@ -13,6 +13,7 @@ struct Emulator {
   bool filament = true, posOk = true;
   Wifi mode = Wifi::Off;
   NetConfig net;
+  Users people;
   uint32_t ms() {
     timeval t;
     gettimeofday(&t, nullptr);
@@ -33,6 +34,8 @@ struct Emulator {
     else if (r.what == 'r') net = NetConfig();
     else setNet(net, r.what == 'c', r.ssid, r.pass);
   }
+  Users users() { return people; }
+  const char* editUser(const cli::Request& r, const char* me) { return ::editUser(people, r.what, r.user, r.role, Secret(), r.name, me); }
   WifiInfo wifiInfo() { return {mode, net.ssid, "", net.client}; }
 };
 

@@ -54,5 +54,7 @@ int main(){
     w.reload(); go(5,true,true,false); assert(w.mode==Wifi::Connecting); go(5,true,true,true); assert(w.mode==Wifi::Client); assert(go(3600,true,true,true,false,9000000) && w.mode==Wifi::Client);
     go(30,true,true,false); assert(w.mode==Wifi::Client); go(40,true,true,false); assert(w.mode==Wifi::Standard); go(3000,true,true,false,true); assert(w.mode==Wifi::Standard); go(302,true,true,false); assert(w.mode==Wifi::Connecting); go(25,true,true,false); assert(w.mode==Wifi::Standard);
     uint32_t turn=w.turn; w.hold(); go(1,true,true,false); assert(w.mode==Wifi::Standard && w.turn!=turn); go(605,true,true,true,false,700000); assert(w.mode==Wifi::Client && !w.forced); }
-  { BootButton b; auto press=[&](float s){int r=0; for(float t=0;t<s;t+=.002f) r+=10*b.update(.002f,true); return r+b.update(.002f,false);}; assert(press(.2f)==BootButton::Short && press(5)==0 && press(12)==10*BootButton::Long && b.update(.002f,false)==0); }
+  { BootButton b; auto press=[&](float s){for(float t=0;t<s;t+=.002f) b.update(.002f,true);}; auto up=[&]{return b.update(.002f,false);};
+    press(.2f); assert(up()==BootButton::Short && up()==0); press(5); assert(b.stage()==0 && up()==0); press(12); assert(b.stage()==1 && up()==0); press(21); assert(b.stage()==2 && up()==0 && b.stage()==0);
+    int n[4]={0}; for(int i=0;i<15000;i++) n[b.update(.002f,true)]++; assert(n[BootButton::Hold10]==1 && n[BootButton::Hold20]==1 && n[BootButton::Short]==0); }
   puts("усе пройшло"); }

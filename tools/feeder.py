@@ -12,7 +12,9 @@
   python tools/feeder.py monitor                     звичайний текстовий режим, вихід Ctrl+C
 
   python tools/feeder.py wifi client "Моя мережа"    пароль спитає окремо і в лог не запише
-  python tools/feeder.py --host podavach.local status    те саме через Wi-Fi (без log і monitor)
+  python tools/feeder.py user add test viewer           пароль спитає окремо
+  python tools/feeder.py --host podavach.local login    увійти через Wi-Fi: спитає ім'я та пароль
+  python tools/feeder.py --host podavach.local status   те саме через Wi-Fi (без log і monitor)
 
 Порт знаходиться сам, або --port COM5. Відповідь друкується як JSON, код виходу 1 означає помилку.
 Увесь обмін пишеться в logs/. З Python: with Feeder() as f: f.send("status")
@@ -25,6 +27,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -36,7 +39,8 @@ except ImportError:
 
 ESPRESSIF = 0x303A
 LOGS = Path(__file__).resolve().parent.parent / "logs"
-MOVES = ("feed", "auto")
+MOVES = ("feed", "auto", "jog")
+SESSIONS = Path.home() / ".feeder-sessions.json"  # лише тимчасові ключі входу, не паролі
 
 
 class FeederError(Exception):
@@ -119,8 +123,9 @@ class Feeder:
 
     def _note(self, mark, text):
         if self.log:
-            if text.lower().split()[:1] == ["wifi"] and len(text.split()) > 2:
-                text = "wifi ***"  # паролів у лог не пишемо
+            words = text.lower().split()
+            if words[:1] in (["wifi"], ["user"]) and len(words) > 2:
+                text = words[0] + " ***"  # паролів у лог не пишемо
             self.log.write(f"{time.strftime('%H:%M:%S')} {mark} {text}\n")
             self.log.flush()
 
@@ -166,7 +171,7 @@ class Feeder:
                 if not m["ok"]:
                     raise FeederError(m["error"])
                 return m.get("data", {})
-        raise FeederError(f"немає відповіді на «{command}»")
+        raise FeederError(f"немає відповіді на «{command.split()[0]}»")
 
     def listen(self, seconds, until=None):
         """Читає телеметрію й підтримує зв'язок. Зупиняється раніше, якщо until(повідомлення) істинне."""
@@ -210,11 +215,42 @@ class Feeder:
             print(f"УВАГА: стоп не підтверджено ({e}). Вимкніть 24 В.", file=sys.stderr)
 
 
+def sessions():
+    try:
+        return json.loads(SESSIONS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def login(host, name, password):
+    """Входить і запам'ятовує тимчасовий ключ. Діє, доки плату не вимкнуть, або 12 годин без запитів."""
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *_):
+            return None
+
+    body = urllib.parse.urlencode({"name": name, "pass": password}).encode()
+    try:
+        r = urllib.request.build_opener(NoRedirect).open(f"http://{host}/login", body, timeout=5)
+    except urllib.error.HTTPError as e:
+        r = e
+    except OSError as e:
+        raise FeederError(f"немає зв'язку з {host}: {e}")
+    cookie = r.headers.get("Set-Cookie", "")
+    if r.code != 303 or not cookie.startswith("sid="):
+        raise FeederError("забагато спроб, зачекайте 5 секунд" if r.code == 429 else "неправильне ім'я або пароль")
+    known = sessions()
+    known[host] = cookie[4:].split(";")[0]
+    SESSIONS.touch(mode=0o600)
+    SESSIONS.write_text(json.dumps(known), encoding="utf-8")
+
+
 class HttpFeeder(Feeder):
     """Ті самі команди через Wi-Fi: POST /cli, один рядок на запит."""
 
     def __init__(self, host, on_state=None, on_event=None):
         self.url = f"http://{host}/cli"
+        self.token = sessions().get(host, "")
         self.on_state, self.on_event, self.log = on_state, on_event, None
         self.send("json on")
 
@@ -223,10 +259,12 @@ class HttpFeeder(Feeder):
 
     def send(self, command, timeout=5):
         try:
-            q = urllib.request.Request(self.url, command.encode(), {"Content-Type": "text/plain"})
+            q = urllib.request.Request(self.url, command.encode(), {"Content-Type": "text/plain", "Cookie": f"sid={self.token}"})
             with urllib.request.urlopen(q, timeout=timeout) as r:
                 lines = r.read().decode("utf-8").splitlines()
         except urllib.error.HTTPError as e:
+            if e.code == 401:
+                raise FeederError("потрібен вхід: python tools/feeder.py --host АДРЕСА login")
             raise FeederError(f"плата відповіла {e.code} на «{command.split()[0]}»")
         except OSError as e:
             raise FeederError(f"немає зв'язку з {self.url}: {e}")
@@ -252,6 +290,10 @@ class HttpFeeder(Feeder):
                     return m
             time.sleep(0.3)  # рідше ніж раз на 2 с не можна: прошивка зупинить ручну подачу
         return None
+
+
+def quoted(word):
+    return '"' + word.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def monitor(port):
@@ -299,6 +341,11 @@ def main():
     q = sub.add_parser("wifi", help="без параметрів: стан")
     q.add_argument("mode", nargs="?", choices=("ap", "client", "on", "off", "reset"))
     q.add_argument("ssid", nargs="?")
+    sub.add_parser("login", help="вхід через Wi-Fi, лише з --host")
+    q = sub.add_parser("user", help="без параметрів: перелік")
+    q.add_argument("action", nargs="?", choices=("add", "pass", "role", "name", "on", "off", "del"))
+    q.add_argument("name", nargs="?", default="")
+    q.add_argument("value", nargs="?", default="", help="роль для add і role, нове ім'я для name")
     q = sub.add_parser("raw")
     q.add_argument("text")
     a = p.parse_args()
@@ -310,6 +357,11 @@ def main():
         for x in list_ports.comports():
             print(x.device, x.description, "← плата" if x.vid == ESPRESSIF else "")
         return
+    if a.cmd == "login":
+        if not a.host:
+            raise FeederError("вхід потрібен лише через Wi-Fi: додайте --host")
+        login(a.host, input("Ім'я: "), getpass.getpass("Пароль: "))
+        return print("Увійшли")
     if a.cmd == "monitor":
         return monitor(a.port)
     if a.cmd in MOVES and not a.near:
@@ -323,7 +375,13 @@ def main():
             if not a.ssid:
                 raise FeederError(f"потрібна назва мережі: wifi {a.mode} НАЗВА")
             words = [a.ssid, getpass.getpass("Пароль мережі: ")]
-            a.text += "".join(' "' + w.replace("\\", "\\\\").replace('"', '\\"') + '"' for w in words)
+            a.text += "".join(" " + quoted(w) for w in words)
+
+    if a.cmd == "user":
+        words = ["user", a.action or "", a.name]
+        if a.action in ("add", "pass"):
+            words.append(quoted(getpass.getpass("Пароль користувача: ")))
+        a.text = " ".join(words + [a.value]).strip()
 
     show = lambda m: print(json.dumps(m, ensure_ascii=False), file=sys.stderr)
     with HttpFeeder(a.host, on_event=show) if a.host else Feeder(a.port, on_event=show) as f:
@@ -354,7 +412,7 @@ def main():
             r = {"rows": len(rows), "file": str(out)}
         else:
             r = f.send({"get": f"get {getattr(a, 'name', '')}", "set": f"set {getattr(a, 'name', '')} {getattr(a, 'value', '')}",
-                        "raw": getattr(a, "text", ""), "wifi": getattr(a, "text", "")}.get(a.cmd, a.cmd))
+                        "raw": getattr(a, "text", ""), "wifi": getattr(a, "text", ""), "user": getattr(a, "text", "")}.get(a.cmd, a.cmd))
         print(json.dumps(r, ensure_ascii=False, indent=1))
 
 

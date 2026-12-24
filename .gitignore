@@ -4,6 +4,7 @@ firmware/test/sim
 firmware/sim
 firmware/swap_sim
 firmware/emulator
+firmware/web_test
 __pycache__/
 # Обмін зі стендом
 logs/

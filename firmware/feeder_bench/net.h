@@ -90,19 +90,16 @@ struct WifiPlan {
   void enter(Wifi w, uint32_t ms) { mode = w; since_ = ms; turn++; }
 };
 
-// Кнопка BOOT: коротке натискання і утримання 10 с. Між ними нічого, щоб не помилитись.
+// Кнопка BOOT: коротке натискання, утримання 10 с і 20 с. Від 3 до 10 с нічого, щоб не помилитись.
 struct BootButton {
-  enum Press { None, Short, Long };
+  enum Press { None, Short, Hold10, Hold20 };
   Press update(float dt, bool down) {
-    if (down) {
-      float was = held_;
-      held_ += dt;
-      return was < 10 && held_ >= 10 ? Long : None;
-    }
     float was = held_;
-    held_ = 0;
-    return was > 0 && was < 3 ? Short : None;
+    held_ = down ? held_ + dt : 0;
+    if (!down) return was > 0 && was < 3 ? Short : None;
+    return was < 10 && held_ >= 10 ? Hold10 : was < 20 && held_ >= 20 ? Hold20 : None;
   }
+  int stage() const { return held_ >= 20 ? 2 : held_ >= 10 ? 1 : 0; }  // що вже досягнуто, для світлодіода
 
  private:
   float held_ = 0;

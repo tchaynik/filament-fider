@@ -4,21 +4,35 @@
 #include <string.h>
 #include "config.h"
 #include "net.h"
+#include "users.h"
 
 namespace cli {
-enum class Op : uint8_t { None, Bad, Help, Status, Watch, Plot, Feed, Auto, Stop, Get, Set, Defaults, Cal, Driver, Regs, RegRead, Load, Wifi, Json, Ping };
+enum class Op : uint8_t { None, Bad, Help, Status, Watch, Plot, Feed, Auto, Stop, Get, Set, Defaults, Cal, Driver, Regs, RegRead, Load, Wifi, Json, Ping, Jog, User };
 
 struct Request {
   Op op = Op::None;
   float a = 0, b = 0;           // feed: мм і мм/с; watch, plot: період, мс (0 = вимкнути)
-  char what = 0;                // cal: n, 0, 1; json: 0 або 1; wifi: 0, 1, i(стан), a(точка), c(клієнт), r(стандартні)
+  char what = 0;                // cal: n, 0, 1; json: 0 або 1; wifi: 0, 1, i(стан), a(точка), c(клієнт), r(стандартні);
+                                // user: i(перелік), a(додати), p(пароль), l(роль), d(видалити), 1 і 0(увімкнути, вимкнути), n(нове ім'я)
   uint8_t reg = 0;
   const Field* field = nullptr;
   char text[16] = "";           // нове значення параметра
-  char ssid[33] = "", pass[64] = "";
+  char ssid[33] = "", pass[64] = "";  // пароль мережі або користувача
+  char user[17] = "", name[17] = "";
+  Role role = Role::None;
   const char* error = "";
 };
 const int LINE = 160;
+
+// Найменша роль, якій дозволено команду. Через USB роль завжди Admin.
+inline Role need(Op op) {
+  switch (op) {
+    case Op::None: case Op::Bad: case Op::Help: case Op::Ping: case Op::Json: case Op::Status: case Op::Watch: case Op::Plot: return Role::Viewer;
+    case Op::Jog: case Op::Auto: case Op::Stop: return Role::Operator;
+    case Op::Wifi: case Op::User: return Role::Admin;
+    default: return Role::Expert;
+  }
+}
 
 // Регістри лише для читання. Струм і режим міняйте через set: там діють межі.
 struct Reg { const char* name; uint8_t addr; };
@@ -29,6 +43,7 @@ const char HELP[] =
     "Рух\n"
     "  feed ММ [ММ/С]     подати, від'ємне число відтягує (без каретки до 50 мм)\n"
     "  auto               подавати за кареткою, як після кнопки\n"
+    "  jog                протягнути трохи нитки, як короткий дотик до кнопки\n"
     "  stop               зупинити мотор (коротко: s)\n"
     "Стан\n"
     "  status             усе одразу\n"
@@ -52,7 +67,12 @@ const char HELP[] =
     "  wifi on|off        увімкнути або вимкнути\n"
     "  wifi ap НАЗВА ПАРОЛЬ        власна точка доступу\n"
     "  wifi client НАЗВА [ПАРОЛЬ]  під'єднатися до наявної мережі\n"
-    "  wifi reset         стандартні назва й пароль\n";
+    "  wifi reset         стандартні назва й пароль\n"
+    "Користувачі для входу через Wi-Fi, ролі viewer, operator, expert, admin\n"
+    "  user               перелік\n"
+    "  user add ІМ'Я ПАРОЛЬ РОЛЬ\n"
+    "  user pass ІМ'Я ПАРОЛЬ, user role ІМ'Я РОЛЬ, user name ІМ'Я НОВЕ\n"
+    "  user on|off|del ІМ'Я\n";
 
 inline bool number(const char* s, float& out) {
   char b[16];
@@ -74,13 +94,13 @@ inline Request bad(const char* why) { Request r; r.op = Op::Bad; r.error = why; 
 inline Request parse(const char* line) {
   char buf[LINE];
   if (strlen(line) >= sizeof buf) return bad("задовгий рядок");
-  const char* w[4] = {"", "", "", ""};
+  const char* w[5] = {"", "", "", "", ""};
   int n = 0;
   char* o = buf;
   for (const char* p = line;;) {  // слова через пробіл; у лапках \" і \\ означають самі ці символи
     while (*p == ' ' || *p == '\t') p++;
     if (!*p) break;
-    if (n == 4) return bad("забагато слів");
+    if (n == 5) return bad("забагато слів");
     w[n++] = o;
     if (*p == '"') {
       for (p++; *p && *p != '"'; p++) {
@@ -105,6 +125,7 @@ inline Request parse(const char* line) {
   if (is("driver") || is("d")) return simple(Op::Driver);
   if (is("regs")) return simple(Op::Regs);
   if (is("load")) return simple(Op::Load);
+  if (is("jog")) return simple(Op::Jog);
   if (is("ping")) return simple(Op::Ping);
   if (n == 1 && (is("n") || is("0") || is("1"))) { r.op = Op::Cal; r.what = w[0][0] | 32; if (!is("n")) r.what = w[0][0]; return r; }
 
@@ -162,6 +183,30 @@ inline Request parse(const char* line) {
       if (!why) { strcpy(r.ssid, w[2]); strcpy(r.pass, w[3]); }
     } else return bad("wifi [on|off|ap|client|reset], докладно: help");
     return why ? bad(why) : r;
+  }
+  if (is("user")) {
+    r.op = Op::User;
+    if (n == 1) { r.what = 'i'; return r; }
+    const char* pass = nullptr;
+    const char* role = nullptr;
+    if (n == 5 && same(w[1], "add")) { r.what = 'a'; pass = w[3]; role = w[4]; }
+    else if (n == 4 && same(w[1], "pass")) { r.what = 'p'; pass = w[3]; }
+    else if (n == 4 && same(w[1], "role")) { r.what = 'l'; role = w[3]; }
+    else if (n == 4 && same(w[1], "name")) r.what = 'n';
+    else if (n == 3 && same(w[1], "del")) r.what = 'd';
+    else if (n == 3 && same(w[1], "on")) r.what = '1';
+    else if (n == 3 && same(w[1], "off")) r.what = '0';
+    else return bad("user [add|pass|role|name|on|off|del], докладно: help");
+    if (const char* e = badName(w[2])) return bad(e);
+    if (pass && badPassword(pass)) return bad(badPassword(pass));
+    if (role && (r.role = roleOf(role)) == Role::None) return bad("роль: viewer, operator, expert або admin");
+    strcpy(r.user, w[2]);
+    if (r.what == 'n') {
+      if (const char* e = badName(w[3])) return bad(e);
+      strcpy(r.name, w[3]);
+    }
+    if (pass) strcpy(r.pass, pass);
+    return r;
   }
   return bad("невідома команда, список: help");
 }
