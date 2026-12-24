@@ -14,6 +14,13 @@ part "Шасі модуля подачі" {
   // Вхідний блок веде філамент до трубки PTFE, а вона до екструдера
   sketch inlet_plan on xz(4 mm) { outline = rect(57 mm, 45 mm, center: [0, 22.5 mm]) }
   inlet_block = extrude(inlet_plan, 22 mm)
+  // Полегшення блока: два тунелі знизу зі скатним верхом 45°, щоб друкувати без підпірок, і виїмка зверху між каналами
+  sketch inlet_bays on xz(27 mm) {
+    bays = polygon([[1.5 mm, 4 mm], [25.5 mm, 4 mm], [25.5 mm, 12 mm], [13.5 mm, 24 mm], [1.5 mm, 12 mm]]) + polygon([[-1.5 mm, 4 mm], [-1.5 mm, 12 mm], [-13.5 mm, 24 mm], [-25.5 mm, 12 mm], [-25.5 mm, 4 mm]])
+  }
+  inlet_tunnels = cut(inlet_bays, depth: 20 mm)
+  sketch inlet_top on xz(27 mm) { notch = rect(34 mm, 20 mm, center: [0, 38 mm]) }
+  inlet_notch = cut(inlet_top, depth: 20 mm)
   // Підставка під тримачі екструдерів
   sketch pedestal_plan on xy { pads = rect(21.4 mm, 41 mm, center: [lane + 5.4 mm, -54.5 mm], corner: 2 mm) + rect(21.4 mm, 41 mm, center: [5.4 mm - lane, -54.5 mm], corner: 2 mm) }
   pedestal = extrude(pedestal_plan, 14.7 mm)
