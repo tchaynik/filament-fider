@@ -7,21 +7,22 @@
 
 struct World {
   Swapper s;
+  // Відстані вздовж каналу від спільного датчика: шестерні подавача -97, датчик каналу -67
   float G = 1080;               // шестерні принтера, мм після спільного датчика
   bool spring = true;           // пружина відводить каретку назад
-  bool haveNew = true, slips = false, sensorStuck = false, posOk = true;
+  bool haveNew = true, slips = false, oldSlips = false, sensorStuck = false, posOk = true;
   float blockY = 1e9f;          // зачеплення до каретки, у Y-з'єднувачі
   float blockTube = 1e9f;       // зачеплення після каретки, у фітингу чи трубці
   int clearsAfter = 0;          // скільки разів відтягнути, щоб звільнилось
   int gears = 0;                // 0: беруть одразу, 1: лише з дотиском, 2: не беруть
   std::function<float(float)> pull = [](float) { return 5.f; };
 
-  float t = 0, p = 8, tail = -135 - 8 - 150, oldFed = 0, newFed = 0, tipF = -75, tipT = -75;
+  float t = 0, p = 8, tail = -97 - 8 - 190, oldFed = 0, newFed = 0, tipF = -62, tipT = -62;
   bool grabbed = false;
   float gap = 0, starve = 0, pmin = 99, pmax = 0, tChase = -1, tMeet = -1, tDone = -1, tSignal = -1, moved = 0;
   int backs = 0;
 
-  SwapIn in() const { return {tail + p < -135, haveNew, sensorStuck || (tail < G && tail + p < 0) || tipF >= 0, posOk, p / 16, oldFed, newFed}; }
+  SwapIn in() const { return {tail + p < -67, haveNew && tipF >= -67, sensorStuck || (tail < G && tail + p < 0) || tipF >= 0, posOk, p / 16, oldFed, newFed}; }
 
   void step(float dt) {
     float v = pull(t);
@@ -35,8 +36,8 @@ struct World {
     oldFed += a; newFed += b;
 
     if (tail + p < -97) {                       // хвіст ще в шестернях старого каналу
-      float np = p + a - d;
-      if (np < 0) { starve -= np; np = 0; }
+      float np = p + (oldSlips ? 0 : a) - d;
+      if (np < 0) { starve -= np; if (oldSlips) d += np; np = 0; }
       if (np > 16) np = 16;
       tail += d; p = np;
     } else if (tailIn) { tail += d; if (spring && tipF <= 0) p = fmaxf(0, p - 50 * dt); }
@@ -72,7 +73,7 @@ struct World {
   void warm() {
     if (warmed) return;
     warmed = true;
-    while (tail + p < -135) step(.002f);
+    while (tail + p < -67) step(.002f);
     t = 0; tSignal = -1;
   }
   bool warmed = false;
@@ -99,7 +100,7 @@ int main() {
   { World w; w.pull = [&](float t) { return w.tail > 1080 && t < 400 ? 0.f : 5.f; }; w.run(700); good(w, "пауза, кінчик на вході в екструдер"); }
   { World w; w.pull = flow(18.7f); w.blockY = -40; w.clearsAfter = 1; w.run(200); good(w, "зачеплення в Y, звільнилось з 1 спроби"); }
   { World w; w.pull = flow(18.7f); w.blockY = -40; w.clearsAfter = 3; w.run(200); good(w, "зачеплення в Y, звільнилось з 3 спроби"); }
-  { World w; w.blockY = -40; w.clearsAfter = 99; w.run(200); w.show("застрягла в Y"); assert(w.s.state == Swap::NotReached && w.s.signal && w.tail < 900); }
+  { World w; w.blockY = -40; w.clearsAfter = 99; w.run(200); w.show("застрягла в Y"); assert(w.s.state == Swap::NotReached && w.s.signal && w.tail < 950); }
   { World w; w.pull = flow(5); w.blockTube = 68; w.clearsAfter = 1; w.run(400); good(w, "зачеплення у фітингу каретки, повільний друк"); }
   { World w; w.pull = flow(18.7f); w.blockTube = 68; w.clearsAfter = 1; w.run(400); w.show("те саме за 45 мм³/с"); assert(w.s.state == Swap::Done); }
   { World w; w.gears = 1; w.run(400); w.show("екструдер бере лише з дотиском"); assert(w.gap < 15 && w.s.state == Swap::Done && w.tSignal < 0); }
@@ -132,6 +133,11 @@ int main() {
     w.run(1400); snprintf(b, 80, "%s, було %.1f, стало %.1f", flowOn ? "з оцінкою" : "без оцінки", c.first, c.second); good(w, b);
     assert(!flowOn || w.moved < 250);
   }
+  // Датчик каналу після екструдера: коли він звільнився, старий мотор гальмує й більше не вмикається
+  for (float v : {1.f, 5.f, 18.7f}) { World w; w.pull = flow(v); w.warm(); float f = w.oldFed; w.run(1200 / v); assert(w.oldFed - f < 8 && w.tSignal < 0); }
+  { // Мотор старої нитки ковзає, а нитка ще є: сигнал, і заміна не починається
+    World w; w.pull = flow(5); w.oldSlips = true; for (int i = 0; i < 90000; i++) w.step(.002f);
+    printf("стара нитка ковзає: %s, сигнал %s, нова подана на %.0f мм\n", name(w.s.state), w.tSignal >= 0 ? "так" : "ні", w.newFed); assert(w.tSignal >= 0 && w.newFed == 0); }
   { // Головне правило: доки датчик бачить стару нитку, нова не рухається
     World w; while (w.tail + w.p < 0) { assert(w.newFed == 0); w.step(.002f); } }
   puts("усе пройшло");

@@ -9,18 +9,19 @@ struct Settings {
   float accel = 200;        // мм/с²
   float fullAt = 0.75f;     // каретка попереду цієї позначки: мотор стоїть
   float hungryAt = 0.25f;   // каретка позаду цієї позначки: повна швидкість
-  float tailMm = 45;        // скільки ще подати після вхідного датчика (до шестерень близько 40 мм)
-  float jamMm = 150;        // стільки подали, а каретка й далі позаду: затор
+  float jamMm = 150;        // стільки подали, а каретка й далі позаду: вийшов хвіст або затор
   float debounceS = 0.05f;
 };
 
-enum class State : uint8_t { Empty, Feed, Tail, Done, Jam, NoSensor, Manual };
+// Датчик нитки стоїть після шестерень. Load: нитки на ньому ще немає, мотор крутить лише кнопка.
+// Tail: мотор подає, а каретка позаду. Або хвіст уже вийшов із шестерень, або це затор.
+enum class State : uint8_t { Empty, Load, Feed, Tail, Done, Jam, NoSensor, Manual };
 
 // Чим закінчилась ручна подача на задану відстань.
 enum class MoveEnd : uint8_t { None, Running, Ok, Stopped, NoFilament, Blocked, Jam, NoSensor };
 
 inline const char* text(MoveEnd e) {
-  static const char* const T[] = {"", "триває", "виконано", "перервано", "немає нитки на вході", "упор: каретка попереду",
+  static const char* const T[] = {"", "триває", "виконано", "перервано", "датчик не бачить нитки", "упор: каретка попереду",
                                   "затор: каретка весь час позаду", "каретку не видно"};
   return T[(int)e];
 }
@@ -28,6 +29,7 @@ inline const char* text(MoveEnd e) {
 inline const char* name(State s) {
   switch (s) {
     case State::Empty: return "EMPTY";
+    case State::Load: return "LOAD";
     case State::Feed: return "FEED";
     case State::Tail: return "TAIL";
     case State::Done: return "DONE";
@@ -76,21 +78,34 @@ class Feeder {
     wasButton_ = button;
     if (pressed) { endMove(MoveEnd::Stopped); state = present_ ? State::Feed : State::Empty; hungryFrom_ = fedMm; }
 
-    if (button && present_) {
-      state = State::Feed;
+    if (button) {
+      state = present_ ? State::Feed : State::Load;
       hungryFrom_ = fedMm;
       return ramp(cfg.jogSpeed, dt);
     }
+    if (state == State::Load) state = State::Empty;
+    // Датчик звільнився: хвіст уже за шестернями, принтер дотягне його сам. Далі лише кнопка.
+    if (!present_ && (state == State::Feed || state == State::Tail || state == State::Jam)) state = State::Done;
 
     float want = 0;
     switch (state) {
       case State::Feed:
       case State::Tail:
         if (!posOk) { state = State::NoSensor; break; }
-        if (state == State::Feed && !present_) { state = State::Tail; tailFrom_ = fedMm; }
-        if (state == State::Tail && fedMm - tailFrom_ >= cfg.tailMm) { state = State::Done; break; }
-        if (pos > cfg.hungryAt) hungryFrom_ = fedMm;
-        if (fedMm - hungryFrom_ > cfg.jamMm) { state = State::Jam; break; }
+        if (pos > cfg.hungryAt) {
+          state = State::Feed;
+          hungryFrom_ = fedMm;
+          average_ += (speed - average_) * dt / 10;
+          if ((sample_ += dt) > 10) { sample_ = 0; usual_ = next_; next_ = average_; }
+        } else if (state == State::Feed && fedMm - hungryFrom_ > cfg.jamMm) {
+          state = State::Tail;
+          wait_ = fminf(120, fmaxf(10, 2 * GEAR_TO_SENSOR / fmaxf(usual_, 0.1f)));
+        }
+        if (state == State::Tail) {  // хвіст принтер витягне за відомий час, а затор ні
+          if ((wait_ -= dt) <= 0) { state = State::Jam; break; }
+          want = fminf(cfg.maxSpeed, 1.5f * usual_ + 1);
+          break;
+        }
         want = cfg.maxSpeed * (cfg.fullAt - pos) / (cfg.fullAt - cfg.hungryAt);
         want = want < 0 ? 0 : want > cfg.maxSpeed ? cfg.maxSpeed : want;
         break;
@@ -100,7 +115,8 @@ class Feeder {
         if (!posOk && blindFrom_ < 0) blindFrom_ = fedMm * sign_ + 1e6f;
         if (posOk) blindFrom_ = -1;
         else if (fedMm * sign_ + 1e6f - blindFrom_ > BLIND_MM) { finish(MoveEnd::NoSensor); break; }
-        if (sign_ > 0 && !present_) { finish(MoveEnd::NoFilament); break; }
+        if (present_) loadTo_ = fedMm;  // нитка була й зникла: далі подавати нічого
+        if (sign_ > 0 && !present_ && fedMm >= loadTo_) { finish(MoveEnd::NoFilament); break; }
         if (sign_ > 0 && posOk && pos > 0.95f) { finish(MoveEnd::Blocked); break; }
         if (sign_ < 0 || !posOk || pos > cfg.hungryAt) hungryFrom_ = fedMm;
         if (fedMm - hungryFrom_ > cfg.jamMm) { endMove(MoveEnd::Jam); state = State::Jam; break; }
@@ -116,7 +132,7 @@ class Feeder {
   }
 
   void stop() { endMove(MoveEnd::Stopped); state = State::Empty; speed = 0; }
-  bool motorOn() const { return state == State::Feed || state == State::Tail || state == State::Manual; }
+  bool motorOn() const { return state == State::Feed || state == State::Tail || state == State::Manual || state == State::Load; }
 
   // Автоматична подача без кнопки. false, якщо нитки немає або мотор уже рухається.
   bool start(float fedMm) {
@@ -127,12 +143,13 @@ class Feeder {
   }
 
   static constexpr float BLIND_MM = 50, MOVE_MM = 500;
+  static constexpr float GEAR_TO_SENSOR = 30;  // мм, за моделлю, виміряти
+  static constexpr float LOAD_MM = 100;        // стільки можна подати, доки датчик не бачить нитки
   // Подати mm (від'ємне: назад). Повертає причину відмови або nullptr.
   const char* move(float mm, float mmPerS, bool posOk, float fedMm) {
     if (motorOn()) return "мотор уже рухається, спершу stop";
     if (!(fabsf(mm) <= MOVE_MM)) return "за один раз не більше ніж 500 мм";
     if (!posOk && fabsf(mm) > BLIND_MM) return "каретку не видно, тож не більше ніж 50 мм";
-    if (mm > 0 && !present_) return "немає нитки на вході";
     if (!(mmPerS > 0)) return "швидкість має бути більша за нуль";
     state = State::Manual;
     moveEnd = MoveEnd::Running;
@@ -141,12 +158,13 @@ class Feeder {
     moveSpeed_ = mmPerS < cfg.maxSpeed ? mmPerS : cfg.maxSpeed;
     hungryFrom_ = fedMm;
     blindFrom_ = -1;
+    loadTo_ = fedMm + LOAD_MM;
     return nullptr;
   }
 
  private:
   bool present_ = false, wasButton_ = false;
-  float bounce_ = 0, tailFrom_ = 0, hungryFrom_ = 0;
+  float bounce_ = 0, hungryFrom_ = 0, average_ = 0, sample_ = 0, next_ = 0, usual_ = 0, wait_ = 0, loadTo_ = 0;  // usual_: швидкість подачі 10–20 с тому
   float target_ = 0, moveSpeed_ = 0, blindFrom_ = -1;
   int sign_ = 1;
 

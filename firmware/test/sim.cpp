@@ -25,13 +25,16 @@ int main(){
   for(float pull: {0.f,1.f,5.f,13.f,15.f,30.f}){ Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(3,pull); r.run(60,pull);
     printf("екструдер %4.1f мм/с: каретка %.1f..%.1f мм, %s\n",pull,r.lo,r.hi,name(r.f.state)); assert(r.f.state==State::Feed && r.lo>0 && r.hi<16);}
   { Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(2,13); float m=99,M=0; for(int i=0;i<40;i++){r.run(.5,13);m=fminf(m,r.lo);M=fmaxf(M,r.hi);r.run(.5,0);m=fminf(m,r.lo);M=fmaxf(M,r.hi);} printf("ривки 0/13: %.1f..%.1f мм\n",m,M); assert(m>0&&M<16);}
-  { Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(3,13); r.jam=true; float f0=r.fed; r.run(10,13); printf("затор: %s, подано %.0f мм\n",name(r.f.state),r.fed-f0); assert(r.f.state==State::Jam); r.jam=false; r.run(.1,0,true,false); r.run(.1,0,true,true); r.run(3,5); assert(r.f.state==State::Feed);}
-  { Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(3,5); float f0=r.fed; r.run(20,5,false); printf("кінець нитки: %s, подано ще %.1f мм\n",name(r.f.state),r.fed-f0); assert(r.f.state==State::Done && r.fed-f0>=45 && r.fed-f0<47);}
+  { Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(3,13); r.jam=true; float f0=r.fed; r.run(5,13); assert(r.f.state==State::Tail); r.run(125,13); printf("затор: %s, подано %.0f мм\n",name(r.f.state),r.fed-f0); assert(r.f.state==State::Jam); r.jam=false; r.run(.1,0,true,false); r.run(.1,0,true,true); r.run(3,5); assert(r.f.state==State::Feed);}
+  { Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(3,5); float f0=r.fed; r.run(20,5,false); printf("датчик звільнився: %s, подано ще %.1f мм\n",name(r.f.state),r.fed-f0); assert(r.f.state==State::Done && r.fed-f0<1); f0=r.fed; r.run(5,5,true); assert(r.fed==f0); r.run(1,0,false,true); assert(r.f.state==State::Load && r.fed-f0>13); r.run(.5,0,false); f0=r.fed; r.run(2,0,false); assert(r.fed==f0 && r.f.state==State::Empty);}
+  // хвіст вийшов із шестерень: мотор крутиться вхолосту, поки принтер тягне останні 30 мм до датчика
+  for(float pull: {.2f,1.f,5.f,18.7f}){ Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(30,pull); r.jam=true; r.run(30/pull,pull); State mid=r.f.state; r.run(.2,pull,false); printf("хвіст за %.1f мм/с: %s, потім %s\n",pull,name(mid),name(r.f.state)); assert(r.f.state==State::Done); assert(pull<1 || mid==State::Tail || mid==State::Feed); }
+  { Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(30,5); r.jam=true; r.run(6,5); assert(r.f.state==State::Tail); r.jam=false; r.run(3,5); assert(r.f.state==State::Feed); }  // мотор прослизнув і знову взяв
   { Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(1,5); r.run(.02,5,false); r.run(1,5); assert(r.f.state==State::Feed); r.run(1,5,true,false,false); assert(r.f.state==State::NoSensor);}
   { Carriage c; float last=-1,x; auto h=[](float d){return 1.65f+.9f*powf(1+d*d/16,-1.5f);}; c.ratio(h(-2),h(-14),c.atRear); c.ratio(h(14),h(2),c.atFront);
     for(float y=-2;y<=14;y+=1){assert(c.position(h(y),h(y-12),x)); assert(x>=last); last=x;} assert(!c.position(1.65f,1.65f,x)); }
-  { Config c; const Field&f=FIELDS[5]; assert(setField(c,f,"0,65")&&fabsf(c.runAmps-.65f)<1e-6f); assert(setField(c,f,"99")&&c.runAmps==.7f); for(auto t:{"","abc","1x","nan","inf"}) assert(!setField(c,f,t)); assert(c.runAmps==.7f);
-    Config d; for(auto&g:FIELDS){float v=g.at(d);assert(v>=g.min&&v<=g.max);} assert(d.feed.tailMm==45&&d.feed.jamMm==150); }
+  { Config c; const Field&f=FIELDS[4]; assert(setField(c,f,"0,65")&&fabsf(c.runAmps-.65f)<1e-6f); assert(setField(c,f,"99")&&c.runAmps==.7f); for(auto t:{"","abc","1x","nan","inf"}) assert(!setField(c,f,t)); assert(c.runAmps==.7f);
+    Config d; for(auto&g:FIELDS){float v=g.at(d);assert(v>=g.min&&v<=g.max);} assert(d.feed.jamMm==150); }
   { Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(1,5); r.f.stop(); float a=r.fed; r.run(2,5); assert(r.fed==a && r.f.state==State::Empty); }
   // ручна подача: точна відстань у обидва боки, упор, кінець нитки, затор, каретки не видно
   for(float mm: {100.f,-30.f,0.5f}){ Rig r; r.run(.2,0); assert(!r.f.move(mm,20,true,r.fed)); r.p=2; r.run(10,mm>0?20:0); printf("feed %g: подано %.2f, %s\n",mm,r.fed,text(r.f.moveEnd)); assert(r.f.moveEnd==MoveEnd::Ok && fabsf(r.fed-mm)<.1f && r.f.state==State::Empty); }
@@ -39,7 +42,9 @@ int main(){
   { Rig r; r.run(.2,0); assert(!r.f.move(200,20,true,r.fed)); r.run(1,20); r.run(1,20,false); assert(r.f.moveEnd==MoveEnd::NoFilament); }
   { Rig r; r.run(.2,0); r.jam=true; r.p=0; assert(!r.f.move(400,20,true,r.fed)); r.run(30,0); assert(r.f.moveEnd==MoveEnd::Jam && r.f.state==State::Jam && r.fed<152); }
   { Rig r; r.run(.2,0); assert(r.f.move(60,20,false,r.fed)); assert(!r.f.move(200,20,true,r.fed)); assert(r.f.move(5,20,true,r.fed)); r.run(10,20,true,false,false); assert(r.f.moveEnd==MoveEnd::NoSensor && r.fed<52); }
-  { Rig r; assert(r.f.move(10,20,true,0)); r.run(.2,0); assert(r.f.move(501,20,true,0)&&r.f.move(10,0,true,0)); assert(!r.f.move(100,20,true,r.fed)); r.run(1,20); r.f.stop(); float a=r.fed; r.run(1,0); assert(r.fed==a && r.f.moveEnd==MoveEnd::Stopped); }
+  { Rig r; assert(!r.f.move(200,20,true,0)); r.run(10,20,false); printf("заправляння без нитки: %.0f мм, %s\n",r.fed,text(r.f.moveEnd)); assert(r.f.moveEnd==MoveEnd::NoFilament && r.fed>=100 && r.fed<102); }
+  { Rig r; assert(!r.f.move(150,20,true,0)); r.run(3,20,false); r.run(9,20,true); assert(r.f.moveEnd==MoveEnd::Ok); }
+  { Rig r; r.run(.2,0); assert(r.f.move(501,20,true,0)&&r.f.move(10,0,true,0)); assert(!r.f.move(100,20,true,r.fed)); r.run(1,20); r.f.stop(); float a=r.fed; r.run(1,0); assert(r.fed==a && r.f.moveEnd==MoveEnd::Stopped); }
   { using cli::Op; auto p=[](const char*s){return cli::parse(s);}; assert(p("").op==Op::None); assert(p(" FEED -20,5 7").op==Op::Feed && p("feed -20,5").a==-20.5f && p("feed 5").b==10);
     for(auto s:{"feed","feed x","feed 0","feed 5 -1","feed 1 2 3","watch 5","set run","set nope 1","set run x","reg 5","status 1","json","1 2 3 4 5","щось"}) assert(p(s).op==Op::Bad && *p(s).error);
     assert(p("stop now").op==Op::Stop && p("0").what=='0' && p("N").what=='n' && p("cal front").what=='1' && p("watch off").a==0 && p("reg sg_result").reg==0x41);

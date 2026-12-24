@@ -188,7 +188,7 @@ class Shell {
       case Op::Stop: f_.stop(); return reply();
       case Op::Auto:
         if (!b_.snapshot().driver) return reply("драйвер не відповідає");
-        return reply(f_.start(b_.snapshot().fed) ? nullptr : "немає нитки на вході або мотор уже рухається");
+        return reply(f_.start(b_.snapshot().fed) ? nullptr : "датчик не бачить нитки або мотор уже рухається");
       case Op::Jog: {
         Snapshot s = b_.snapshot();
         if (!s.driver) return reply("драйвер не відповідає");

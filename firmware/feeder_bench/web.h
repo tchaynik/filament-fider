@@ -278,7 +278,7 @@ void state() {
   Live l;
   { Guard g; l = live; }
   char b[256];
-  snprintf(b, sizeof b, "Стан: %s\nНитка на вході: %s\nКаретка: %.0f%%%s\nШвидкість: %.1f мм/с\nПодано: %.0f мм\nДрайвер: %s",
+  snprintf(b, sizeof b, "Стан: %s\nНитка після екструдера: %s\nКаретка: %.0f%%%s\nШвидкість: %.1f мм/с\nПодано: %.0f мм\nДрайвер: %s",
            name(l.state), l.filament ? "є" : "немає", l.pos * 100, l.posOk ? "" : " (магніта не видно)", l.speed, l.fed,
            l.driver ? "відповідає" : "не відповідає");
   server.send(200, "text/plain; charset=utf-8", b);

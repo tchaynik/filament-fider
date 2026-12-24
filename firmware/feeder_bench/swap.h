@@ -10,8 +10,8 @@ struct SwapSettings {
   float fullAt = 0.75f;    // каретка попереду цієї позначки: мотор стоїть
   float hungryAt = 0.25f;  // каретка позаду цієї позначки: повна швидкість
   float contactAt = 0.3f;  // каретка пройшла цю позначку: нова нитка у щось уперлась
-  float tailMm = 45;       // доподати після вхідного датчика, щоб хвіст вийшов із шестерень
-  float reserveMm = 75;    // від кінчика нової нитки до спільного датчика
+  float exitMm = 30;       // від шестерень до датчика каналу, він стоїть одразу після екструдера
+  float reserveMm = 62;    // від кінчика нової нитки, 5 мм за датчиком каналу, до спільного датчика
   float lostMm = 25;       // стільки понад reserveMm, а датчик не спрацював: нитка не дійшла
   float pathMm = 1080;     // від спільного датчика до шестерень принтера, виміряти на місці
   float entryMm = 50;      // стільки подати за шестерні принтера, щоб вважати нитку захопленою
@@ -31,6 +31,7 @@ struct SwapSettings {
   float holdGain = 80;     // мм/с на повний хід каретки
 };
 
+// TailOut: стару нитку мотор уже не штовхає, хоча датчик її ще бачить. Мабуть, вийшов хвіст.
 enum class Swap : uint8_t { Run, TailOut, WaitClear, Chase, Press, Back, Nudge, Done, NotReached, Slip, NoSensor };
 
 inline const char* name(Swap s) {
@@ -40,7 +41,7 @@ inline const char* name(Swap s) {
 }
 
 struct SwapIn {
-  bool oldIn, newIn;    // вхідні датчики: нитка є
+  bool oldIn, newIn;    // датчики каналів після екструдерів: нитка є
   bool common;          // спільний датчик: нитка є
   bool posOk;
   float pos;            // каретка: 0 позаду, 1 попереду
@@ -74,13 +75,20 @@ class Swapper {
     switch (state) {
       case Swap::Run:
         wantOld = regulate(in.pos, cfg.hungryAt, cfg.fullAt);
-        if (!oldIn_) { state = Swap::TailOut; from_ = in.oldFed; }
+        if (in.pos > 0.05f) from_ = in.oldFed;
+        if (!oldIn_) wantOld = leave();
+        else if (in.oldFed - from_ > cfg.slipMm) { state = Swap::TailOut; t_ = 0; flow = safe_; }
         break;
 
-      case Swap::TailOut:  // каретку тримаємо ближче до задньої межі, щоб потім було видно упор
-        wantOld = regulate(in.pos, 0, 0.5f);
-        signal = !newIn_;
-        if (in.oldFed - from_ >= cfg.tailMm) { state = Swap::WaitClear; t_ = 0; }
+      case Swap::TailOut:  // хвіст принтер витягне до датчика за відомий час, а затор ні
+        t_ += dt;
+        if (!oldIn_) { wantOld = leave(); break; }
+        if (in.pos > cfg.hungryAt) { state = Swap::Run; from_ = in.oldFed; break; }
+        {
+          float wait = fminf(120, fmaxf(10, 2 * cfg.exitMm / fmaxf(fminf(low_, lowWas_), 0.1f)));
+          if (t_ < wait) wantOld = fminf(cfg.maxSpeed, 1.5f * flow + 1);
+          signal = pulse(t_, wait);
+        }
         break;
 
       case Swap::WaitClear:  // головне правило: поки датчик бачить стару нитку, нова стоїть
@@ -111,7 +119,8 @@ class Swapper {
 
       case Swap::Back:
         wantNew = -cfg.maxSpeed / 2;
-        if (in.newFed <= target_) { state = Swap::Chase; if (!seen_) limit_ = in.newFed + cfg.backMm + cfg.reserveMm + cfg.lostMm; slipFrom_ = in.newFed; }
+        // Кінчик відійшов аж до свого датчика: далі не тягнемо, щоб нитка не вийшла з шестерень
+        if (in.newFed <= target_ || !in.newIn) { state = Swap::Chase; if (!seen_) limit_ = in.newFed + cfg.backMm + cfg.reserveMm + cfg.lostMm; slipFrom_ = in.newFed; }
         break;
 
       case Swap::Nudge:
@@ -127,7 +136,8 @@ class Swapper {
         wantNew = regulate(in.pos, cfg.hungryAt, cfg.fullAt);
         break;
     }
-    if (!newIn_ && state >= Swap::Chase) signal = true;  // нова теж закінчилась
+    gone_ = newIn_ ? 0 : gone_ + dt;
+    if (gone_ > 2 && state >= Swap::Chase) signal = true;  // нова теж закінчилась
     oldSpeed = ramp(oldSpeed, wantOld, dt);
     newSpeed = ramp(newSpeed, wantNew, dt);
   }
@@ -138,7 +148,7 @@ class Swapper {
     oldIn_ = in.oldIn; newIn_ = in.newIn; common_ = in.common;
     from_ = in.oldFed;
     if (in.oldIn) { state = Swap::Run; return; }
-    if (!started) { state = Swap::TailOut; return; }
+    if (!started) { state = Swap::WaitClear; return; }
     state = Swap::Chase;
     resumed_ = true;        // де саме кінчик, невідомо, тому рахуємо від датчика
     seen_ = in.common;
@@ -153,9 +163,14 @@ class Swapper {
   bool oldIn_ = true, newIn_ = true, common_ = true, seen_ = false, resumed_ = false;
   float bo_ = 0, bn_ = 0, bc_ = 0, from_ = 0, zero_ = 0, limit_ = 0, target_ = 0;
   float t_ = 0, best_ = 0, mark_ = 0, tipWas_ = 0, slipFrom_ = 0, stalled_ = 0, total_ = 0;
-  float oldFlow_ = 0, age_ = 0, chase_ = 0, last_ = 0;
+  float oldFlow_ = 0, age_ = 0, chase_ = 0, last_ = 0, gone_ = 0;
+  float safe_ = 0, next_ = 0, sample_ = 0;  // витрата 5–10 с тому, до того як хвіст вийшов із шестерень
+  float low_ = 0, lowWas_ = 0;              // найменша витрата за останні 30–60 с: хвіст могли тягнути й так повільно
+  int samples_ = 0;
   int tries_ = 0, src_ = 0;
 
+  // Датчик каналу звільнився: хвіст за шестернями, цей мотор більше не вмикаємо.
+  float leave() { state = Swap::WaitClear; t_ = 0; flow = safe_; return 0; }
   bool pulse(float t, float from) const { return t > from && t < from + cfg.pulseS; }
   void debounce(bool& v, bool now, float& b, float dt) {
     if (now == v) b = 0;
@@ -172,7 +187,8 @@ class Swapper {
   // Витрата = подано мотором мінус те, що накопичила каретка. Поки жодна нитка не з'єднує
   // мотор із принтером (очікування й наздоганяння), лишається остання оцінка.
   void measure(float dt, const SwapIn& in) {
-    bool byOld = state == Swap::Run || (state == Swap::TailOut && in.oldFed - from_ < 30);
+    // Каретка позаду: мотор, мабуть, крутиться вхолосту, такий вимір лише зіпсує оцінку.
+    bool byOld = state == Swap::Run && in.pos > 0.2f;
     bool byNew = state == Swap::Press || state == Swap::Done;
     float c = (byNew ? in.newFed : in.oldFed) - in.pos * 16;
     int src = byOld ? 1 : byNew ? 2 : 0;
@@ -180,6 +196,11 @@ class Swapper {
     if (src && src == src_) flow += ((c - last_) / dt - flow) * dt / (byNew ? 3 : age_);
     if (flow < 0) flow = 0;
     if (flow > cfg.maxSpeed) flow = cfg.maxSpeed;
+    if (byOld && (sample_ += dt) > 5) {
+      sample_ = 0; safe_ = next_; next_ = flow;
+      low_ = fminf(low_, safe_);
+      if (++samples_ >= 6) { samples_ = 0; lowWas_ = low_; low_ = safe_; }
+    }
     last_ = c;
     src_ = src;
   }

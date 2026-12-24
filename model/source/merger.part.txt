@@ -17,8 +17,8 @@ part "Y-з'єднувач" {
   // Лійки на вході
   entry_funnels = hole(block.back, at: [[25 mm, 40 mm], [-25 mm, 40 mm]], d: bore, depth: 3 mm, countersink_d: 7 mm)
   rod_sockets = hole(block.front, at: [[10 mm, 40 mm], [-10 mm, 40 mm]], d: 4.1 mm, depth: 5 mm)
-  // Вікно датчика спільного каналу
-  sketch sensor_plan on block.bottom { slot = rect(1.6 mm, 13 mm, center: [0, 145.5 mm]) }
+  // Вікна датчиків: спільний канал і два виходи екструдерів
+  sketch sensor_plan on block.bottom { slot = rect(1.6 mm, 13 mm, center: [0, 145.5 mm]) + rect(1.6 mm, 13 mm, center: [24 mm, 84.5 mm]) + rect(1.6 mm, 13 mm, center: [-24 mm, 84.5 mm]) }
   sensor_window = cut(sensor_plan, depth: 6 mm)
   screws = hole(block.top, at: [[0, -91 mm], [12 mm, -157 mm], [-12 mm, -157 mm]], d: 3.4 mm)
   seam = split(by: xy(40 mm), half: half)

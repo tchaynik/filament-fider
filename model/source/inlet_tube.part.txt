@@ -1,9 +1,10 @@
 partdown 3
-part "Трубка PTFE до екструдера" {
+part "Трубка PTFE на вході екструдера" {
   material "PTFE"
   color "#f4f3ee"
   bought
+  // Тримається у штатному фітингу екструдера. Довжина вільна, можна довести аж до котушки
   sketch plan on xy(32.6 mm) { ring = circle(d: 4 mm) - circle(d: 2.5 mm) }
-  tube = extrude(plan, 14 mm)
+  tube = extrude(plan, 33 mm)
   frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
 }

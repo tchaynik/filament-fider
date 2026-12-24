@@ -49,8 +49,8 @@ inline Color light(Show show, Hint hint, uint32_t ms, float brightness) {
 
 inline Show showOf(State s, bool driver) {
   if (!driver || s == State::Jam || s == State::NoSensor) return Show::Trouble;
-  if (s == State::Feed || s == State::Manual) return Show::Feed;
-  if (s == State::Tail) return Show::Swap;  // стара нитка закінчилась, її хвіст ще виходить
+  if (s == State::Feed || s == State::Manual || s == State::Load) return Show::Feed;
+  if (s == State::Tail) return Show::Swap;  // схоже, стара нитка закінчилась, її хвіст ще виходить
   if (s == State::Done) return Show::Refill;
   return Show::Idle;
 }

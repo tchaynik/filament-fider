@@ -62,7 +62,7 @@
 <polyline points="600,466 440,466" fill="none" stroke="#1565c0" stroke-width="2"/>
 <polyline points="586,466 600,466" fill="none" stroke="#1565c0" stroke-width="2"/>
 <text x="608" y="470.5" text-anchor="start" font-size="13" fill="#1b1f23" font-weight="700">12</text>
-<text x="636" y="470.5" text-anchor="start" font-size="12" fill="#444">вхід A</text>
+<text x="636" y="470.5" text-anchor="start" font-size="12" fill="#444">датчик A</text>
 <polyline points="400,466 330,466 330,468" fill="none" stroke="#222" stroke-width="2"/>
 <polyline points="330,468 330,476" fill="none" stroke="#222" stroke-width="2"/>
 <polyline points="321,476 339,476" fill="none" stroke="#222" stroke-width="2"/>
@@ -71,12 +71,12 @@
 <circle cx="440" cy="466" r="3.6" fill="#1565c0"/>
 <circle cx="400" cy="466" r="3.6" fill="#222"/>
 <polyline points="400,466 434,453" fill="none" stroke="#222" stroke-width="2.4"/>
-<text x="310" y="465" text-anchor="end" font-size="13" fill="#1b1f23" font-weight="700">Мікроперемикач, вхід A</text>
-<text x="310" y="481" text-anchor="end" font-size="12" fill="#555">D2F, замкнений, коли нитка є</text>
+<text x="310" y="465" text-anchor="end" font-size="13" fill="#1b1f23" font-weight="700">Мікроперемикач A</text>
+<text x="310" y="481" text-anchor="end" font-size="12" fill="#555">після екструдера, замкнений, коли нитка є</text>
 <polyline points="600,520 440,520" fill="none" stroke="#1565c0" stroke-width="2"/>
 <polyline points="586,520 600,520" fill="none" stroke="#1565c0" stroke-width="2"/>
 <text x="608" y="524.5" text-anchor="start" font-size="13" fill="#1b1f23" font-weight="700">13</text>
-<text x="636" y="524.5" text-anchor="start" font-size="12" fill="#444">вхід B</text>
+<text x="636" y="524.5" text-anchor="start" font-size="12" fill="#444">датчик B</text>
 <polyline points="400,520 330,520 330,522" fill="none" stroke="#222" stroke-width="2"/>
 <polyline points="330,522 330,530" fill="none" stroke="#222" stroke-width="2"/>
 <polyline points="321,530 339,530" fill="none" stroke="#222" stroke-width="2"/>
@@ -85,8 +85,8 @@
 <circle cx="440" cy="520" r="3.6" fill="#1565c0"/>
 <circle cx="400" cy="520" r="3.6" fill="#222"/>
 <polyline points="400,520 434,507" fill="none" stroke="#222" stroke-width="2.4"/>
-<text x="310" y="519" text-anchor="end" font-size="13" fill="#1b1f23" font-weight="700">Мікроперемикач, вхід B</text>
-<text x="310" y="535" text-anchor="end" font-size="12" fill="#555">D2F, замкнений, коли нитка є</text>
+<text x="310" y="519" text-anchor="end" font-size="13" fill="#1b1f23" font-weight="700">Мікроперемикач B</text>
+<text x="310" y="535" text-anchor="end" font-size="12" fill="#555">після екструдера, замкнений, коли нитка є</text>
 <polyline points="600,574 440,574" fill="none" stroke="#1565c0" stroke-width="2"/>
 <polyline points="586,574 600,574" fill="none" stroke="#1565c0" stroke-width="2"/>
 <text x="608" y="578.5" text-anchor="start" font-size="13" fill="#1b1f23" font-weight="700">14</text>
@@ -370,5 +370,5 @@
 <text x="690" y="1044.5" text-anchor="start" font-size="13" fill="#1b1f23">USB</text>
 <polyline points="756,1040 786,1040" fill="none" stroke="#555" stroke-width="4"/>
 <text x="794" y="1044.5" text-anchor="start" font-size="13" fill="#1b1f23">обмотки мотора</text>
-<text x="60" y="1070" text-anchor="start" font-size="12.5" fill="#555">Прошивка стенда поки використовує мотор A, вхід A і кнопку A. Мотор B, решта перемикачів і оптрон підключені наперед.</text>
+<text x="60" y="1070" text-anchor="start" font-size="12.5" fill="#555">Прошивка стенда поки використовує мотор A, датчик A і кнопку A. Мотор B, решта перемикачів і оптрон підключені наперед.</text>
 </svg>
