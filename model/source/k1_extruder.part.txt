@@ -3,23 +3,27 @@ part "Екструдер K1 з мотором" {
   material "PA6-GF" (density: 0.0029 g/mm3)
   color "#3b3e42"
   bought
-  // Наближена форма. Кріплення знято із сумісної заміни (Cyclops), справжню деталь треба виміряти
-  // Осі деталі: Z уздовж нитки (вхід угорі), X упоперек, Y до мотора
+  // Корпус за кресленням, яке надіслав власник. Мотора на кресленні немає: його довжина типова, а центр знято з контуру
+  // Осі деталі: Z уздовж нитки від площини виходу, X до гвинта притиску, Y до мотора
   param motor_len: length = 22 mm in 18..30 mm "Довжина мотора"
-  sketch body_plan on xy(-1 mm) { outline = rect(37.7 mm, 23 mm, center: [-0.15 mm, 6.4 mm], corner: 2 mm) }
-  body = extrude(body_plan, 37 mm)
-  sketch rail_plan on xy(-1 mm) { rails = rect(1.6 mm, 4.6 mm, center: [-19.6 mm, 4.3 mm]) + rect(1.8 mm, 4.6 mm, center: [19.4 mm, 4.3 mm]) }
-  rails = extrude(rail_plan, 28 mm)
-  // XZ дивиться в бік -Y, тому мотор росте від грані Y = 17,9
-  sketch motor_plan on xz(-17.9 mm) { can = circle(d: 36 mm, center: [6.3 mm, 21 mm]) }
+  // Планка з отворами M3 біля мотора
+  sketch plate_plan on xy { outline = rect(38.2 mm, 8.8 mm, center: [0, 11.7 mm], corner: 1.5 mm) }
+  plate = extrude(plate_plan, 38.55 mm)
+  sketch gear_plan on xy { outline = rect(36.4 mm, 13 mm, center: [0, 1.2 mm], corner: 2 mm) }
+  gearbox = extrude(gear_plan, 38.55 mm)
+  sketch lever_plan on xy(30 mm) { outline = rect(4 mm, 12.2 mm, center: [13.4 mm, 1.2 mm]) }
+  lever = extrude(lever_plan, 20 mm)
+  rod = tube(along: [[14 mm, -0.5 mm, 37.15 mm], [27 mm, -0.5 mm, 37.15 mm]], d: 6.6 mm)
+  knob = tube(along: [[26.1 mm, -0.5 mm, 37.15 mm], [30.4 mm, -0.5 mm, 37.15 mm]], d: 12.8 mm)
+  // XZ дивиться в бік -Y, тому мотор росте від задньої площини Y = 16,1
+  sketch motor_plan on xz(-16.1 mm) { can = circle(d: 36 mm, center: [0.5 mm, 20.3 mm]) }
   motor = extrude(motor_plan, motor_len, down: true)
-  color motor.sides "#c9cdd2"
-  sketch neck_plan on xy(36 mm) { neck = circle(d: 11 mm) }
-  neck = extrude(neck_plan, 3 mm)
-  path = hole(neck.top, at: [0, 0], d: 2.5 mm)
-  tube_seat = hole(neck.top, at: [0, 0], d: 4.2 mm, depth: 6 mm)
-  screw_top = cut(along: [[12 mm, 10.2 mm, 9.3 mm], [19 mm, 10.2 mm, 9.3 mm]], d: 2.8 mm)
-  screw_top_2 = cut(along: [[12 mm, 10.2 mm, 29.3 mm], [19 mm, 10.2 mm, 29.3 mm]], d: 2.8 mm)
-  screw_low = cut(along: [[-19.5 mm, 10.2 mm, 9.3 mm], [-12 mm, 10.2 mm, 9.3 mm]], d: 2.8 mm)
+  // Вбудований фітинг під PTFE-трубку 4 мм, його висоту оцінено з фото
+  collet = tube(along: [[0, 0, 37 mm], [0, 0, 41 mm]], d: 8 mm)
+  path = cut(along: [[0, 0, -1 mm], [0, 0, 42 mm]], d: 2.5 mm)
+  tube_seat = cut(along: [[0, 0, 32.4 mm], [0, 0, 42 mm]], d: 4.2 mm)
+  screw_a = cut(along: [[13.1 mm, 10.3 mm, 10 mm], [20 mm, 10.3 mm, 10 mm]], d: 2.5 mm)
+  screw_b = cut(along: [[13.1 mm, 10.3 mm, 30 mm], [20 mm, 10.3 mm, 30 mm]], d: 2.5 mm)
+  screw_c = cut(along: [[-20 mm, 10.3 mm, 10 mm], [-13.1 mm, 10.3 mm, 10 mm]], d: 2.5 mm)
   frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
 }
