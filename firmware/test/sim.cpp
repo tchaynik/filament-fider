@@ -58,10 +58,10 @@ int main(){
     uint32_t turn=w.turn; w.hold(); go(1,true,true,false); assert(w.mode==Wifi::Standard && w.turn!=turn); go(605,true,true,true,false,700000); assert(w.mode==Wifi::Client && !w.forced); }
   { BootButton b; bool on=false, std=false; auto hold=[&](float s){for(float t=0;t<s;t+=.002f) assert(b.update(.002f,true,on,std)==0); return b.hint;}; auto up=[&]{return b.update(.002f,false,on,std);};
     auto rest=[&](float s){for(float t=0;t<s;t+=.002f) assert(up()==0); return b.hint;};
-    assert(hold(.2f)==Hint::On && up()==BootButton::Toggle); on=true; assert(rest(1.9f)==Hint::On && rest(.2f)==Hint::None);
+    assert(hold(.2f)==Hint::On && up()==BootButton::Toggle); on=true; assert(rest(.9f)==Hint::On && rest(.2f)==Hint::None);
     for(bool st:{false,true}) { on=true; std=st; Hint net=st?Hint::Standard:Hint::On; assert(hold(9)==net && up()==BootButton::Toggle); on=std=false; assert(rest(.45f)==net && rest(.1f)==Hint::Off && rest(.4f)==Hint::Off && rest(.1f)==Hint::None); }
-    assert(hold(12)==Hint::Standard && up()==BootButton::StandardNet && rest(1)==Hint::Standard);
-    on=true; assert(hold(21)==Hint::BlinkOwn && up()==BootButton::ResetAdmin && rest(1)==Hint::BlinkOwn && rest(2)==Hint::None); std=true; assert(hold(25)==Hint::BlinkStandard && up()==BootButton::ResetAdmin); }
+    assert(hold(12)==Hint::Standard && up()==BootButton::StandardNet && rest(.9f)==Hint::Standard && rest(.2f)==Hint::None);
+    on=true; assert(hold(21)==Hint::BlinkOwn && up()==BootButton::ResetAdmin && rest(.9f)==Hint::BlinkOwn && rest(.2f)==Hint::None); std=true; assert(hold(25)==Hint::BlinkStandard && up()==BootButton::ResetAdmin); }
   // індикатор: режими різняться і без кольору, лише яскравістю в часі
   { auto see=[](Show s,Hint h){std::string p; for(uint32_t t=0;t<12000;t+=20){Color c=light(s,h,t,.4f); p+=s==Show::Idle&&h==Hint::None?char('a'+c.g/8):char('0'+(c.r+c.g+c.b?1:0));} return p;};
     std::string seen[5];

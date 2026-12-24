@@ -17,14 +17,14 @@ enum class Show : uint8_t {
   Trouble,  // затор або помилка: червоний, швидко блимає
 };
 
-// Поки тримають BOOT і ще 2 с після, замість режиму видно стан Wi-Fi. brightness: 0..1.
+// Поки тримають BOOT і ще 1 с після, замість режиму видно стан Wi-Fi. brightness: 0..1.
 inline Color light(Show show, Hint hint, uint32_t ms, float brightness) {
   auto dim = [&](float r, float g, float b) {
     auto f = [&](float x) { x *= brightness; return x <= 0 ? uint8_t(0) : x < 1 ? uint8_t(1) : uint8_t(x); };
     return Color{f(r), f(g), f(b)};
   };
   const Color dark = dim(0, 0, 0), blue = dim(0, 0, 255), yellow = dim(255, 170, 0);
-  bool blink = ms % 600 < 300;
+  bool blink = ms % 250 < 125;
   switch (hint) {
     case Hint::On: return blue;
     case Hint::Off: return dark;
