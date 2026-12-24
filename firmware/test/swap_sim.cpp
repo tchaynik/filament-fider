@@ -91,7 +91,7 @@ int main() {
   char b[80];
   for (float mm3 : {0.5f, 5.f, 12.f, 32.f, 45.f}) {
     World w; float v = mm3 / 2.405f; w.pull = flow(v); w.run(1500 / v + 60);
-    snprintf(b, 80, "друк %.1f мм³/с, нитка %.1f мм/с", mm3, v); good(w, b); assert(w.tSignal < 0 || mm3 < 1);
+    snprintf(b, 80, "друк %.1f мм³/с, нитка %.1f мм/с", mm3, v); good(w, b); assert(w.tSignal < 0);
   }
   { World w; w.pull = [](float t) { return fmodf(t, .5f) < .05f ? -20.f : fmodf(t, .5f) < .1f ? 20.f : 6.f; }; w.run(300); good(w, "ретракт 1 мм двічі на секунду"); }
   { World w; w.pull = [](float t) { return fmodf(t, 2) < 1 ? 18.7f : 0.f; }; w.run(300); good(w, "ривки 0 / 45 мм³/с"); }
@@ -106,7 +106,7 @@ int main() {
   { World w; w.gears = 1; w.run(400); w.show("екструдер бере лише з дотиском"); assert(w.gap < 15 && w.s.state == Swap::Done && w.tSignal < 0); }
   { World w; w.gears = 2; w.run(500); w.show("екструдер не бере нитку"); assert(w.s.state == Swap::Press && w.tSignal > 0); }
   { World w; w.slips = true; w.run(200); w.show("мотор ковзає по нитці"); assert(w.s.state == Swap::NotReached); }
-  { World w; w.haveNew = false; w.run(400); w.show("другої котушки немає"); assert(w.s.state == Swap::WaitClear && w.s.signal && w.newFed == 0); }
+  { World w; w.haveNew = false; w.run(400); w.show("другої котушки немає"); assert(w.s.state == Swap::WaitClear && w.s.signal && w.newFed == 0 && w.tSignal > 60 / 5); }
   { World w; w.haveNew = false; w.pull = [&](float) { return w.tail > 100 && !w.haveNew ? 0.f : 5.f; }; w.run(100); w.haveNew = true; w.run(400); good(w, "другу котушку поставили на паузі"); }
   { World w; w.sensorStuck = true; w.run(700); w.show("спільний датчик не звільнився"); assert(w.newFed == 0 && w.s.signal); }
   { World w; w.pull = flow(18.7f); w.s.cfg.maxSpeed = 19.5f; w.run(300); w.show("45 мм³/с, а подача лише 19,5 мм/с"); assert(w.gap > 1 && w.s.late); }
@@ -138,6 +138,9 @@ int main() {
   { // Мотор старої нитки ковзає, а нитка ще є: сигнал, і заміна не починається
     World w; w.pull = flow(5); w.oldSlips = true; for (int i = 0; i < 90000; i++) w.step(.002f);
     printf("стара нитка ковзає: %s, сигнал %s, нова подана на %.0f мм\n", name(w.s.state), w.tSignal >= 0 ? "так" : "ні", w.newFed); assert(w.tSignal >= 0 && w.newFed == 0); }
+  { // Те саме за дуже повільного друку: сигнал є, але до 10 хв пізніше
+    World w; w.pull = flow(.2f); w.oldSlips = true; w.warmed = true; w.run(1500);
+    printf("повільна нитка ковзає: сигнал на %.0f с\n", w.tSignal); assert(w.tSignal >= 0 && w.newFed == 0); }
   { // Головне правило: доки датчик бачить стару нитку, нова не рухається
     World w; while (w.tail + w.p < 0) { assert(w.newFed == 0); w.step(.002f); } }
   puts("усе пройшло");

@@ -1,4 +1,4 @@
-// Стенд автоподавача: ESP32-S3 SuperMini, один TMC2209 з екструдером Creality K1, каретка, вхідний мікроперемикач.
+// Стенд автоподавача: ESP32-S3 SuperMini, один TMC2209 з екструдером Creality K1, каретка, мікроперемикачі каналу й спільний.
 // Плата в Arduino IDE: "ESP32S3 Dev Module", USB CDC On Boot: Enabled.
 #include <Preferences.h>
 #include "feeder.h"
@@ -10,7 +10,7 @@
 // Виводи каналу A
 const int HALL_REAR = 1, HALL_FRONT = 2;
 const int PIN_STEP = 4, PIN_DIR = 5, PIN_EN = 6;
-const int SWITCH_IN = 12, BUTTON = 15;
+const int SWITCH_IN = 12, SWITCH_COMMON = 14, BUTTON = 15;
 const int TMC_TX = 17, TMC_RX = 18;
 const int LIGHT = 38;     // індикатор на боковій панелі над BOOT: один WS2812B зі стрічки
 const int BOOT = 0;       // під час роботи вмикає Wi-Fi, затиснута при ввімкненні: режим прошивання
@@ -184,6 +184,7 @@ void setup() {
   pinMode(PIN_STEP, OUTPUT);
   pinMode(PIN_DIR, OUTPUT);
   pinMode(SWITCH_IN, INPUT_PULLUP);
+  pinMode(SWITCH_COMMON, INPUT_PULLUP);
   pinMode(BUTTON, INPUT_PULLUP);
   pinMode(BOOT, INPUT_PULLUP);
 
@@ -248,14 +249,15 @@ void loop() {
   }
 
   bool filament = digitalRead(SWITCH_IN) == FILAMENT_LEVEL;
+  bool common = digitalRead(SWITCH_COMMON) == FILAMENT_LEVEL;
   bool posOk = config.carriage.position(vr, vf, pos);
   float fed = fedMm();
-  now = {pos, now.speed, fed, vr, vf, posOk, filament, driverOk, button, wifiShown};
+  now = {pos, now.speed, fed, vr, vf, posOk, filament, driverOk, button, wifiShown, common};
   for (int i = 0; i < 64 && Serial.available(); i++) shell.put(Serial.read());
   shell.tick();
   httpShell.tick();
 
-  float v = feeder.update(dt, filament, button && driverOk, posOk, pos, fed);
+  float v = feeder.update(dt, filament, common, button && driverOk, posOk, pos, fed);
 
   bool on = driverOk && feeder.motorOn();
   if (!on) v = 0;

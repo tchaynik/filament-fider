@@ -14,7 +14,7 @@ enum class Show : uint8_t {
   Feed,     // подає: зелений, світить рівно
   Swap,     // заміна котушки: яскравий білий, два спалахи й пауза
   Refill,   // потрібна нова котушка: фіолетовий, повільно блимає
-  Trouble,  // затор або помилка: червоний, швидко блимає
+  Trouble,  // затор, нитка не заправилась або помилка: червоний, швидко блимає
 };
 
 // Поки тримають BOOT і ще 1 с після, замість режиму видно стан Wi-Fi. brightness: 0..1.
@@ -48,9 +48,9 @@ inline Color light(Show show, Hint hint, uint32_t ms, float brightness) {
 }
 
 inline Show showOf(State s, bool driver) {
-  if (!driver || s == State::Jam || s == State::NoSensor) return Show::Trouble;
+  if (!driver || s == State::Jam || s == State::NoSensor || s == State::NotLoaded) return Show::Trouble;
   if (s == State::Feed || s == State::Manual || s == State::Load) return Show::Feed;
-  if (s == State::Tail) return Show::Swap;  // схоже, стара нитка закінчилась, її хвіст ще виходить
-  if (s == State::Done) return Show::Refill;
+  if (s == State::Tail || s == State::Done) return Show::Swap;  // хвіст старої нитки ще виходить
+  if (s == State::Out) return Show::Refill;
   return Show::Idle;
 }

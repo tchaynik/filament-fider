@@ -14,6 +14,7 @@ struct Snapshot {
   float pos, speed, fed, hallRear, hallFront;
   bool posOk, filament, driver, button;
   Wifi wifi;
+  bool common;  // спільний датчик бачить нитку
 };
 
 struct WifiInfo { Wifi mode; const char *ssid, *address; bool client; };
@@ -107,9 +108,9 @@ class Shell {
   static const uint8_t tmcSg = 0x41, tmcStatus = 0x6F;
 
   void fields(const Snapshot& s) {
-    out("\"ms\":%lu,\"state\":\"%s\",\"filament\":%d,\"carriage\":%.3f,\"carriage_ok\":%d,\"speed\":%.2f,\"fed\":%.2f,"
+    out("\"ms\":%lu,\"state\":\"%s\",\"filament\":%d,\"common\":%d,\"carriage\":%.3f,\"carriage_ok\":%d,\"speed\":%.2f,\"fed\":%.2f,"
         "\"hall_rear\":%.3f,\"hall_front\":%.3f,\"driver\":%d",
-        (unsigned long)b_.ms(), name(f_.state), s.filament, s.pos, s.posOk, s.speed, s.fed, s.hallRear, s.hallFront, s.driver);
+        (unsigned long)b_.ms(), name(f_.state), s.filament, s.common, s.pos, s.posOk, s.speed, s.fed, s.hallRear, s.hallFront, s.driver);
   }
 
   void telemetry() {
@@ -140,7 +141,7 @@ class Shell {
       fields(s);
       out(",\"move\":\"%s\",\"move_ok\":%d,\"button\":%d,\"wifi\":\"%s\",\"driver_trouble\":\"%s\"", text(f_.moveEnd), f_.moveEnd == MoveEnd::Ok, s.button, name(s.wifi), okReg ? b_.trouble(v) : "");
     } else {
-      out("Стан:       %s\nНитка:      %s\n", name(f_.state), s.filament ? "є" : "немає");
+      out("Стан:       %s\nНитка:      %s, на виході %s\n", name(f_.state), s.filament ? "є" : "немає", s.common ? "є" : "немає");
       out("Каретка:    %.0f%%%s, датчики %.3f / %.3f В\n", s.pos * 100, s.posOk ? "" : " (магніта не видно)", s.hallRear, s.hallFront);
       out("Швидкість:  %.1f мм/с, подано %.1f мм\n", s.speed, s.fed);
       if (f_.moveEnd != MoveEnd::None) out("Ручна подача: %s\n", text(f_.moveEnd));
@@ -188,7 +189,7 @@ class Shell {
       case Op::Stop: f_.stop(); return reply();
       case Op::Auto:
         if (!b_.snapshot().driver) return reply("драйвер не відповідає");
-        return reply(f_.start(b_.snapshot().fed) ? nullptr : "датчик не бачить нитки або мотор уже рухається");
+        return reply(f_.start(b_.snapshot().fed) ? nullptr : "датчик не бачить нитки, вона чекає в резерві або мотор уже рухається");
       case Op::Jog: {
         Snapshot s = b_.snapshot();
         if (!s.driver) return reply("драйвер не відповідає");

@@ -12,7 +12,7 @@ struct Board {
   int room() { return 0; }
   bool linked() { return true; }
   bool streams() { return false; }
-  Snapshot snapshot() { return {0.5f, 0, 0, 0, 0, true, true, true, false, Wifi::Ap}; }
+  Snapshot snapshot() { return {0.5f, 0, 0, 0, 0, true, true, true, false, Wifi::Ap, true}; }
   bool reg(uint8_t, uint32_t& v) { v = 0; return true; }
   const char* trouble(uint32_t) { return ""; }
   void changed() {}
@@ -65,7 +65,7 @@ bool act(const char* what, const char* name, Args more = {}) {
 int main() {
   shell.setJson();
   mainLoop = [] {
-    feeder.update(0.1f, true, false, true, 0.5f, 0);
+    feeder.update(0.1f, true, true, false, true, 0.5f, 0);
     if (web::job != web::Job::Waiting) return;
     board.out = "";
     shell.role = web::lineRole;

@@ -1,4 +1,5 @@
 // Логіка заміни котушки: стара нитка закінчується, нова її наздоганяє.
+// Кінець старої нитки визначає спільний датчик. Датчик каналу лише каже, що канал порожній.
 // Поки перевірена лише в симуляції (test/swap_sim.cpp) і до прошивки стенда не під'єднана.
 #pragma once
 #include <math.h>
@@ -76,6 +77,8 @@ class Swapper {
       case Swap::Run:
         wantOld = regulate(in.pos, cfg.hungryAt, cfg.fullAt);
         if (in.pos > 0.05f) from_ = in.oldFed;
+        if (in.pos > cfg.hungryAt) fall_ = 0;
+        else if (in.pos > 0.05f) fall_ += dt;
         if (!oldIn_) wantOld = leave();
         else if (in.oldFed - from_ > cfg.slipMm) { state = Swap::TailOut; t_ = 0; flow = safe_; }
         break;
@@ -85,7 +88,9 @@ class Swapper {
         if (!oldIn_) { wantOld = leave(); break; }
         if (in.pos > cfg.hungryAt) { state = Swap::Run; from_ = in.oldFed; break; }
         {
-          float wait = fminf(120, fmaxf(10, 2 * cfg.exitMm / fmaxf(fminf(low_, lowWas_), 0.1f)));
+          // Мотор хвіст уже не штовхає, тож каретка їхала назад саме зі швидкістю принтера.
+          float slow = fminf(fminf(low_, lowWas_), fallFlow());
+          float wait = fmaxf(10, 2 * cfg.exitMm / fmaxf(slow, 0.1f));  // до 10 хв
           if (t_ < wait) wantOld = fminf(cfg.maxSpeed, 1.5f * flow + 1);
           signal = pulse(t_, wait);
         }
@@ -93,7 +98,7 @@ class Swapper {
 
       case Swap::WaitClear:  // головне правило: поки датчик бачить стару нитку, нова стоїть
         t_ += dt;
-        signal = !newIn_ || pulse(t_, cfg.waitS);
+        signal = (!common_ && !newIn_) || pulse(t_, cfg.waitS);
         if (!common_ && newIn_) { state = Swap::Chase; seen_ = false; limit_ = cfg.reserveMm + cfg.lostMm; restart(in); chase_ = 0; oldFlow_ = flow; }
         break;
 
@@ -158,6 +163,8 @@ class Swapper {
   }
 
   bool fault() const { return state >= Swap::NotReached; }
+  // Поки true, Feeder::swapping: кнопка заправляє канал лише до його датчика.
+  bool busy() const { return state != Swap::Run && state != Swap::Done; }
 
  private:
   bool oldIn_ = true, newIn_ = true, common_ = true, seen_ = false, resumed_ = false;
@@ -165,12 +172,20 @@ class Swapper {
   float t_ = 0, best_ = 0, mark_ = 0, tipWas_ = 0, slipFrom_ = 0, stalled_ = 0, total_ = 0;
   float oldFlow_ = 0, age_ = 0, chase_ = 0, last_ = 0, gone_ = 0;
   float safe_ = 0, next_ = 0, sample_ = 0;  // витрата 5–10 с тому, до того як хвіст вийшов із шестерень
-  float low_ = 0, lowWas_ = 0;              // найменша витрата за останні 30–60 с: хвіст могли тягнути й так повільно
+  float low_ = 1e3f, lowWas_ = 1e3f;            // найменша витрата за останні 30–60 с: хвіст могли тягнути й так повільно
+  float fall_ = 0;                          // с, за скільки каретка дійшла від hungryAt до задньої межі
   int samples_ = 0;
   int tries_ = 0, src_ = 0;
 
   // Датчик каналу звільнився: хвіст за шестернями, цей мотор більше не вмикаємо.
-  float leave() { state = Swap::WaitClear; t_ = 0; flow = safe_; return 0; }
+  float leave() {
+    state = Swap::WaitClear;
+    t_ = 0;
+    flow = fall_ > 3 ? fminf(safe_, fallFlow()) : safe_;  // повільний друк: safe_ уже зіпсував холостий хід
+    return 0;
+  }
+  // Швидкість принтера за тим, як каретка їхала назад без подачі.
+  float fallFlow() const { return (cfg.hungryAt - 0.05f) * 16 / fmaxf(fall_, 0.01f); }
   bool pulse(float t, float from) const { return t > from && t < from + cfg.pulseS; }
   void debounce(bool& v, bool now, float& b, float dt) {
     if (now == v) b = 0;
@@ -198,8 +213,8 @@ class Swapper {
     if (flow > cfg.maxSpeed) flow = cfg.maxSpeed;
     if (byOld && (sample_ += dt) > 5) {
       sample_ = 0; safe_ = next_; next_ = flow;
-      low_ = fminf(low_, safe_);
-      if (++samples_ >= 6) { samples_ = 0; lowWas_ = low_; low_ = safe_; }
+      if (safe_ > 0) low_ = fminf(low_, safe_);
+      if (++samples_ >= 6) { samples_ = 0; lowWas_ = low_; low_ = safe_ > 0 ? safe_ : 1e3f; }
     }
     last_ = c;
     src_ = src;
