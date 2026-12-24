@@ -17,7 +17,7 @@ part "Кришка модуля подачі" {
   sketch posts_plan on xy(4.2 mm) {
     a = circle(d: 7.5 mm, center: [46 mm, -107 mm]) + circle(d: 7.5 mm, center: [-46 mm, -107 mm])
   }
-  tall_posts = extrude(posts_plan, top_z - 6 mm)
+  tall_posts = extrude(posts_plan, top_z - 12 mm)
   sketch nose_posts_plan on xy(4.2 mm) { b = circle(d: 6.6 mm, center: [20.8 mm, -206 mm]) + circle(d: 6.6 mm, center: [-20.8 mm, -206 mm]) }
   nose_posts = extrude(nose_posts_plan, 47.5 mm)
   post_taps = hole(tall_posts.start, at: [[46 mm, 107 mm], [-46 mm, 107 mm]], d: 2.8 mm, depth: 14 mm)
@@ -29,16 +29,10 @@ part "Кришка модуля подачі" {
   front_opening = cut(front_cut, depth: 12 mm)
   // Виріз під бокову панель роз'ємів
   frame port = place(origin: [46.111 mm, -132.82 mm, 0], z: [0.9315, -0.3639, 0], x: [0.3639, 0.9315, 0])
-  sketch port_cut on port { doorway = rect(38.8 mm, 45.4 mm, center: [0, 22.7 mm], corner: [0, 0, 3 mm, 3 mm]) }
+  sketch port_cut on port { doorway = rect(38.8 mm, 57.4 mm, center: [0, 28.7 mm], corner: [0, 0, 3 mm, 3 mm]) }
   port_opening = cut(port_cut, depth: 10 mm)
   // Кнопки каналів A і B
   key_holes = hole(body.top, at: [[25 mm, -98 mm], [-25 mm, -98 mm]], d: 16.6 mm)
-  // Віконце індикатора режиму. Під ним напрямні, куди всувається шматок стрічки 10 мм з одним світлодіодом
-  light_hole = hole(body.top, at: [[0, -98 mm]], d: 8.4 mm)
-  sketch rails_plan on xy(60.6 mm) { rails = rect(1.6 mm, 18 mm, center: [6.2 mm, -98 mm]) + rect(1.6 mm, 18 mm, center: [-6.2 mm, -98 mm]) }
-  light_rails = extrude(rails_plan, 5.4 mm)
-  sketch lips_plan on xy(60.6 mm) { lips = rect(2.8 mm, 18 mm, center: [5.6 mm, -98 mm]) + rect(2.8 mm, 18 mm, center: [-5.6 mm, -98 mm]) }
-  light_lips = extrude(lips_plan, 1.2 mm)
   // Позначки каналів
   sketch marks on body.top { a = text("A", height: 7 mm, font: bold, at: [-25 mm, -117 mm], align: center) + text("B", height: 7 mm, font: bold, at: [25 mm, -117 mm], align: center) }
   letters = cut(marks, depth: 0.6 mm)

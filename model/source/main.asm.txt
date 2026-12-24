@@ -75,7 +75,8 @@ assembly "Автоподавач філаменту на дві котушки" 
   joint turn_b = revolute(hub_b, spool_b.hub, same_way: true)
   joint wind_a = fixed(spool_a.hub, winding_a.hub, same_way: true)
   joint wind_b = fixed(spool_b.hub, winding_b.hub, same_way: true)
-  frame light_at = place(origin: [0, -98 mm, 0], z: [0, 0, 1], x: [1, 0, 0])
+  // Індикатор на боковій панелі, над кнопкою BOOT
+  frame light_at = place(origin: [42.979 mm, -118.712 mm, 49 mm], z: [0.9315, -0.3639, 0], x: [0.3639, 0.9315, 0])
   joint light_window_fix = fixed(light_at, light_window.o, same_way: true)
   joint led_strip_fix = fixed(light_at, led_strip.o, same_way: true)
   frame rf0 = place(origin: [-10 mm, 0, 0], z: [0, 0, 1], x: [1, 0, 0])

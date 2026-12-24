@@ -3,11 +3,18 @@ part "Віконце індикатора" {
   material "PETG"
   color "#eef3f0"
   made by print
-  // Білий або прозорий пластик. Вставляється зсередини, знизу його тримає стрічка
-  sketch flange_plan on xy(64.4 mm) { f = rect(10.4 mm, 14 mm, corner: 1 mm) }
+  // Білий або прозорий пластик. Вставляється в бокову панель зсередини на краплю клею.
+  // Стрічка 10 мм з одним світлодіодом всувається збоку між напрямними.
+  // z = 0 це внутрішня площина панелі, z дивиться назовні
+  sketch flange_plan on xy(-1.2 mm) { f = rect(14 mm, 14 mm, center: [-0.5 mm, 0], corner: 0.6 mm) }
   flange = extrude(flange_plan, 1.2 mm)
-  sketch window_plan on xy(64.4 mm) { w = circle(d: 8 mm) }
-  window = extrude(window_plan, 4.2 mm)
-  rim = fillet(edges(window.top, window.sides), 0.6 mm)
+  // Виступає з панелі на 2 мм, щоб світло було видно й під кутом
+  sketch window_plan on xy(-0.4 mm) { w = circle(d: 8 mm) }
+  window = extrude(window_plan, 5.4 mm)
+  rim = fillet(edges(window.top, window.sides), 1 mm)
+  sketch rails_plan on xy(-5 mm) { rails = rect(14 mm, 1.6 mm, center: [-0.5 mm, 6.2 mm]) + rect(14 mm, 1.6 mm, center: [-0.5 mm, -6.2 mm]) }
+  rails = extrude(rails_plan, 4.4 mm)
+  sketch lips_plan on xy(-5 mm) { lips = rect(14 mm, 2.8 mm, center: [-0.5 mm, 5.6 mm]) + rect(14 mm, 2.8 mm, center: [-0.5 mm, -5.6 mm]) }
+  lips = extrude(lips_plan, 1.2 mm)
   frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
 }

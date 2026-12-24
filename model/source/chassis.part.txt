@@ -45,11 +45,11 @@ part "Шасі модуля подачі" {
   slit_right = cut(slit_r, depth: 1.6 mm)
   sketch slit_l on yz(-24.2 mm) { slit = rect(12 mm, 8 mm, center: [-16 mm, 36 mm]) }
   slit_left = cut(slit_l, depth: 1.6 mm)
-  // Бокова панель: живлення, сигнал до принтера, Type-C і кнопка BOOT, подалі від входів нитки
+  // Бокова панель: живлення, сигнал до принтера, Type-C, кнопка BOOT і над нею індикатор режиму, подалі від входів нитки
   frame port = place(origin: [41.453 mm, -131 mm, 0], z: [0.9315, -0.3639, 0], x: [0.3639, 0.9315, 0])
-  sketch panel_plan on port { outline = rect(38 mm, 45 mm, center: [0, 22.5 mm], corner: [0, 0, 3 mm, 3 mm]) }
+  sketch panel_plan on port { outline = rect(38 mm, 57 mm, center: [0, 28.5 mm], corner: [0, 0, 3 mm, 3 mm]) }
   port_panel = extrude(panel_plan, 3 mm, down: true)
-  sketch rib_plan on port { ribs = rect(2.4 mm, 38 mm, center: [17.8 mm, 19 mm]) + rect(2.4 mm, 38 mm, center: [-17.8 mm, 19 mm]) }
+  sketch rib_plan on port { ribs = rect(2.4 mm, 38 mm, center: [17.8 mm, 19 mm]) + rect(2.4 mm, 53 mm, center: [-17.8 mm, 26.5 mm]) }
   port_ribs = extrude(rib_plan, 9 mm, down: true)
   sketch sleeve_plan on port { sleeve = rect(13 mm, 11 mm, center: [-8 mm, 20 mm], corner: 1 mm) }
   signal_sleeve = extrude(sleeve_plan, 9 mm, down: true)
@@ -60,7 +60,8 @@ part "Шасі модуля подачі" {
     opening = slot(from: [-7.4 mm, 37 mm], to: [-1.8 mm, 37 mm], width: 4.4 mm)
     screws = circle(d: 3.2 mm, center: [-4.6 mm - usb_pitch / 2, 37 mm]) + circle(d: 3.2 mm, center: [-4.6 mm + usb_pitch / 2, 37 mm])
     boot = circle(d: 7.2 mm, center: [12 mm, 37 mm])
-    outline = opening + screws + boot
+    light = circle(d: 8.4 mm, center: [12 mm, 49 mm])
+    outline = opening + screws + boot + light
   }
   usb_holes = cut(usb_cuts, depth: 4 mm)
   // Місце під рухомий вихідний фітинг і штоки

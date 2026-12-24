@@ -23,6 +23,8 @@
 | [docs/concept.md](docs/concept.md) | Як це працює, перелік деталей, план прототипу, ризики |
 | [docs/k1-extruder.md](docs/k1-extruder.md) | Екструдер K1 як привід: що купити й що виміряти |
 | [docs/pinout.md](docs/pinout.md) | Виводи ESP32-S3 SuperMini і підключення |
+| [docs/wiring.svg](docs/wiring.svg) | Повна схема підключень |
+| [docs/build-plan.md](docs/build-plan.md) | Від закупівлі до запуску, чернетка |
 | [docs/swap-logic.md](docs/swap-logic.md) | Алгоритм переходу з котушки A на B, завдання для прошивки |
 | [docs/decisions.md](docs/decisions.md) | Що й чому вирішено, відкриті питання |
 | [firmware/feeder_bench](firmware/feeder_bench/README.md) | Прошивка стенда, підключення й перший запуск |
