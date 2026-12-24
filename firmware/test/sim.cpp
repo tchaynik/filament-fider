@@ -3,6 +3,7 @@
 #include <cstring>
 #include <deque>
 #include "../feeder_bench/config.h"
+#include "../feeder_bench/cli.h"
 #include "../feeder_bench/tmc2209.h"
 struct Rig { Feeder f; float p=8, fed=0, t=0, lo=99, hi=-99; bool jam=false;
   void run(float s, float pull, bool fil=true, bool btn=false, bool ok=true){ lo=99;hi=-99;
@@ -30,4 +31,16 @@ int main(){
   { Config c; const Field&f=FIELDS[5]; assert(setField(c,f,"0,65")&&fabsf(c.runAmps-.65f)<1e-6f); assert(setField(c,f,"99")&&c.runAmps==.7f); for(auto t:{"","abc","1x","nan","inf"}) assert(!setField(c,f,t)); assert(c.runAmps==.7f);
     Config d; for(auto&g:FIELDS){float v=g.at(d);assert(v>=g.min&&v<=g.max);} assert(d.feed.tailMm==45&&d.feed.jamMm==150); }
   { Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(1,5); r.f.stop(); float a=r.fed; r.run(2,5); assert(r.fed==a && r.f.state==State::Empty); }
+  // ручна подача: точна відстань у обидва боки, упор, кінець нитки, затор, каретки не видно
+  for(float mm: {100.f,-30.f,0.5f}){ Rig r; r.run(.2,0); assert(!r.f.move(mm,20,true,r.fed)); r.p=2; r.run(10,mm>0?20:0); printf("feed %g: подано %.2f, %s\n",mm,r.fed,text(r.f.moveEnd)); assert(r.f.moveEnd==MoveEnd::Ok && fabsf(r.fed-mm)<.1f && r.f.state==State::Empty); }
+  { Rig r; r.run(.2,0); assert(!r.f.move(200,20,true,r.fed)); r.run(10,0); assert(r.f.moveEnd==MoveEnd::Blocked && r.hi<16); }
+  { Rig r; r.run(.2,0); assert(!r.f.move(200,20,true,r.fed)); r.run(1,20); r.run(1,20,false); assert(r.f.moveEnd==MoveEnd::NoFilament); }
+  { Rig r; r.run(.2,0); r.jam=true; r.p=0; assert(!r.f.move(400,20,true,r.fed)); r.run(30,0); assert(r.f.moveEnd==MoveEnd::Jam && r.f.state==State::Jam && r.fed<152); }
+  { Rig r; r.run(.2,0); assert(r.f.move(60,20,false,r.fed)); assert(!r.f.move(200,20,true,r.fed)); assert(r.f.move(5,20,true,r.fed)); r.run(10,20,true,false,false); assert(r.f.moveEnd==MoveEnd::NoSensor && r.fed<52); }
+  { Rig r; assert(r.f.move(10,20,true,0)); r.run(.2,0); assert(r.f.move(501,20,true,0)&&r.f.move(10,0,true,0)); assert(!r.f.move(100,20,true,r.fed)); r.run(1,20); r.f.stop(); float a=r.fed; r.run(1,0); assert(r.fed==a && r.f.moveEnd==MoveEnd::Stopped); }
+  { using cli::Op; auto p=[](const char*s){return cli::parse(s);}; assert(p("").op==Op::None); assert(p(" FEED -20,5 7").op==Op::Feed && p("feed -20,5").a==-20.5f && p("feed 5").b==10);
+    for(auto s:{"feed","feed x","feed 0","feed 5 -1","feed 1 2 3","watch 5","set run","set nope 1","set run x","reg 5","status 1","json","1 2 3 4 5","щось"}) assert(p(s).op==Op::Bad && *p(s).error);
+    assert(p("stop now").op==Op::Stop && p("0").what=='0' && p("N").what=='n' && p("cal front").what=='1' && p("watch off").a==0 && p("reg sg_result").reg==0x41);
+    for(auto&g:FIELDS){char b[32]; snprintf(b,32,"get %s",g.key); assert(p(b).field==&g); snprintf(b,32,"set %s 1",g.key); assert(p(b).op==Op::Set);}
+    cli::Line l; int done=0; for(int i=0;i<100;i++) done+=l.put('x'); assert(!done && l.put('\n') && l.over); for(char c:{'s','x','\b'}) assert(!l.put(c)); assert(l.put('\r') && !l.over && p(l.text).op==Op::Stop && !l.put('\n')); }
   puts("усе пройшло"); }

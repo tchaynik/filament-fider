@@ -57,6 +57,7 @@ void page() {
   String h = PAGE;
   char b[320];
   for (const Field& f : FIELDS) {
+    if (!f.onPage) continue;
     snprintf(b, sizeof b, "<label>%s<input name=%s type=number inputmode=decimal min=%g max=%g step=any value=%g></label>",
              f.label, f.key, f.min, f.max, f.at(c));
     h += b;
@@ -108,17 +109,14 @@ void task(void*) {
       if (on) {
         server.begin();
         lastSeen = millis();
-        Serial.printf("Wi-Fi: %s, сторінка http://%s\n", WIFI_NAME, WiFi.softAPIP().toString().c_str());
       } else {
         wanted = false;
-        Serial.println("Wi-Fi не запустився");
       }
     } else if (!wanted && on) {
       server.stop();
       WiFi.softAPdisconnect(true);
       WiFi.mode(WIFI_OFF);
       on = false;
-      Serial.println("Wi-Fi вимкнено");
     }
     if (on) {
       server.handleClient();

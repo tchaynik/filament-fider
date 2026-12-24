@@ -1,6 +1,12 @@
 # Збирання прошивки
 build/
 firmware/test/sim
+firmware/sim
+firmware/swap_sim
+firmware/emulator
+__pycache__/
+# Обмін зі стендом
+logs/
 *.exe
 *.o
 .pio/
