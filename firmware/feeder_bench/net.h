@@ -90,7 +90,7 @@ struct WifiPlan {
   void enter(Wifi w, uint32_t ms) { mode = w; since_ = ms; turn++; }
 };
 
-// Що індикатор показує про Wi-Fi, поки тримають BOOT і ще 2 с після.
+// Що індикатор показує про Wi-Fi, поки тримають BOOT і ще 1–2 с після.
 enum class Hint : uint8_t { None, On, Off, Standard, BlinkOwn, BlinkStandard };
 
 // Кнопка BOOT. Дію вибирає час утримання, а виконується вона, коли кнопку відпустили.
@@ -102,17 +102,20 @@ struct BootButton {
   Press update(float dt, bool down, bool wifiOn, bool standard) {
     if (down) {
       held_ += dt;
-      hint = held_ < 10 ? (wifiOn ? Hint::Off : Hint::On) : held_ < 20 ? Hint::Standard : standard ? Hint::BlinkStandard : Hint::BlinkOwn;
-      left_ = 2;
+      off_ = held_ < 10 && wifiOn;  // колір мережі, яку вимикають, а після відпускання 0,5 с колір і 0,5 с темно
+      hint = held_ < 10 ? (wifiOn && standard ? Hint::Standard : Hint::On) : held_ < 20 ? Hint::Standard : standard ? Hint::BlinkStandard : Hint::BlinkOwn;
+      left_ = off_ ? 1 : 2;
       return None;
     }
     float was = held_;
     held_ = 0;
     if (was > 0) return was < 10 ? Toggle : was < 20 ? StandardNet : ResetAdmin;
     if (left_ > 0 && (left_ -= dt) <= 0) hint = Hint::None;
+    else if (off_ && left_ > 0 && left_ <= 0.5f) hint = Hint::Off;
     return None;
   }
 
  private:
   float held_ = 0, left_ = 0;
+  bool off_ = false;
 };

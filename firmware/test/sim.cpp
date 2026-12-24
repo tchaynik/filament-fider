@@ -59,7 +59,7 @@ int main(){
   { BootButton b; bool on=false, std=false; auto hold=[&](float s){for(float t=0;t<s;t+=.002f) assert(b.update(.002f,true,on,std)==0); return b.hint;}; auto up=[&]{return b.update(.002f,false,on,std);};
     auto rest=[&](float s){for(float t=0;t<s;t+=.002f) assert(up()==0); return b.hint;};
     assert(hold(.2f)==Hint::On && up()==BootButton::Toggle); on=true; assert(rest(1.9f)==Hint::On && rest(.2f)==Hint::None);
-    assert(hold(9)==Hint::Off && up()==BootButton::Toggle && rest(1)==Hint::Off); on=false;
+    for(bool st:{false,true}) { on=true; std=st; Hint net=st?Hint::Standard:Hint::On; assert(hold(9)==net && up()==BootButton::Toggle); on=std=false; assert(rest(.45f)==net && rest(.1f)==Hint::Off && rest(.4f)==Hint::Off && rest(.1f)==Hint::None); }
     assert(hold(12)==Hint::Standard && up()==BootButton::StandardNet && rest(1)==Hint::Standard);
     on=true; assert(hold(21)==Hint::BlinkOwn && up()==BootButton::ResetAdmin && rest(1)==Hint::BlinkOwn && rest(2)==Hint::None); std=true; assert(hold(25)==Hint::BlinkStandard && up()==BootButton::ResetAdmin); }
   // індикатор: режими різняться і без кольору, лише яскравістю в часі
