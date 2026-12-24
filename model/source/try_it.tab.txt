@@ -8,18 +8,9 @@
  "result": "illustrated",
  "place": "workbench",
  "design": {
-  "fixed": true,
-  "flexible": [
-   "springs"
-  ]
+  "fixed": true
  },
  "joints": {
-  "feed0": {
-   "sound": "motor"
-  },
-  "feed1": {
-   "sound": "motor"
-  },
   "buffer": {
    "friction": "0.3 N"
   }
@@ -31,17 +22,17 @@
      "tube": [
       [
        "-56 mm",
-       "66 mm",
+       "108 mm",
        "33.4 mm"
       ],
       [
        "-34 mm",
-       "4 mm",
+       "46 mm",
        "37.6 mm"
       ],
       [
        "-15 mm",
-       "-50 mm",
+       "-8 mm",
        "40 mm"
       ]
      ],
@@ -65,7 +56,7 @@
      "tube": [
       [
        "-15 mm",
-       "-50 mm",
+       "-8 mm",
        "40 mm"
       ],
       [
@@ -139,17 +130,17 @@
      "tube": [
       [
        "42 mm",
-       "66 mm",
+       "108 mm",
        "26.5 mm"
       ],
       [
        "29 mm",
-       "4 mm",
+       "46 mm",
        "33.7 mm"
       ],
       [
        "15 mm",
-       "-50 mm",
+       "-8 mm",
        "40 mm"
       ]
      ],
@@ -173,7 +164,7 @@
      "tube": [
       [
        "15 mm",
-       "-50 mm",
+       "-8 mm",
        "40 mm"
       ],
       [
@@ -327,7 +318,7 @@
   ],
   "at": [
    "-20 mm",
-   "-60 mm",
+   "-20 mm",
    "100 mm"
   ],
   "span": "620 mm"
@@ -359,6 +350,30 @@
     {
      "t": 0,
      "for": "0.8 s",
+     "change": "brackets[0]",
+     "opacity": 0.3
+    },
+    {
+     "t": 0,
+     "for": "0.8 s",
+     "change": "brackets[1]",
+     "opacity": 0.3
+    },
+    {
+     "t": 0,
+     "for": "0.8 s",
+     "change": "extruders[0]",
+     "opacity": 0.3
+    },
+    {
+     "t": 0,
+     "for": "0.8 s",
+     "change": "extruders[1]",
+     "opacity": 0.3
+    },
+    {
+     "t": 0,
+     "for": "0.8 s",
      "change": "winding_b",
      "color": "#3f86d8"
     },
@@ -368,12 +383,6 @@
      "drive": "turn_a",
      "to": "-140 deg",
      "button": "Друкувати з котушки A"
-    },
-    {
-     "t": "1.2 s",
-     "for": "5 s",
-     "drive": "feed0",
-     "to": "-4680 deg"
     },
     {
      "t": "1.2 s",
@@ -429,12 +438,6 @@
      "for": "5 s",
      "drive": "turn_b",
      "to": "-190 deg"
-    },
-    {
-     "t": "8.4 s",
-     "for": "5 s",
-     "drive": "feed1",
-     "to": "4680 deg"
     },
     {
      "t": "8.8 s",

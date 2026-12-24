@@ -1,0 +1,9 @@
+partdown 3
+part "Трубка PTFE до екструдера" {
+  material "PTFE"
+  color "#f4f3ee"
+  bought
+  sketch plan on xy(33.2 mm) { ring = circle(d: 4 mm) - circle(d: 2.5 mm) }
+  tube = extrude(plan, 20 mm)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

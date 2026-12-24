@@ -7,7 +7,7 @@ part "Y-з'єднувач" {
   param half: count = 0 in 0..1 "Нижня або верхня половина"
   param bore: length = 2.5 mm in 2.2..3 mm "Діаметр каналу"
   param bend_r: length = 58 mm in 40..60 mm "Радіус вигину каналу"
-  sketch plan on xy(34 mm) { outline = polygon([[-18 mm, -85 mm], [-18 mm, -112 mm], [-17 mm, -166 mm], [17 mm, -166 mm], [18 mm, -112 mm], [18 mm, -85 mm]], corner: 1.5 mm) }
+  sketch plan on xy(34 mm) { outline = polygon([[-20 mm, -85 mm], [-20 mm, -112 mm], [-17 mm, -166 mm], [17 mm, -166 mm], [20 mm, -112 mm], [20 mm, -85 mm]], corner: 1.5 mm) }
   block = extrude(plan, 10 mm)
   // Плавні канали, щоб кінчик нової нитки не чіплявся
   right_channel = cut(along: [[15 mm, -80 mm, 40 mm], [15 mm, -101.5 mm, 40 mm], [0, -128.6 mm, 40 mm], [0, -170 mm, 40 mm]], d: bore, bend: bend_r)
@@ -15,7 +15,7 @@ part "Y-з'єднувач" {
   // Гніздо напрямної трубки
   tube_seat = cut(along: [[0, -160 mm, 40 mm], [0, -170 mm, 40 mm]], d: 3.25 mm)
   // Лійки на вході
-  entry_funnels = hole(block.back, at: [[15 mm, 40 mm], [-15 mm, 40 mm]], d: bore, depth: 3 mm, countersink_d: 5 mm)
+  entry_funnels = hole(block.back, at: [[15 mm, 40 mm], [-15 mm, 40 mm]], d: bore, depth: 3 mm, countersink_d: 7 mm)
   rod_sockets = hole(block.front, at: [[10 mm, 40 mm], [-10 mm, 40 mm]], d: 4.1 mm, depth: 5 mm)
   // Вікно датчика спільного каналу
   sketch sensor_plan on block.bottom { slot = rect(1.6 mm, 13 mm, center: [0, 145.5 mm]) }

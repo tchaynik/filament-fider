@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 namespace tmc {
+const int MICROSTEPS = 8;  // відповідає CHOPCONF нижче
 enum : uint8_t { GCONF = 0x00, GSTAT = 0x01, IFCNT = 0x02, IHOLD_IRUN = 0x10, CHOPCONF = 0x6C };
 
 inline uint8_t crc(const uint8_t* d, int n) {
@@ -50,15 +51,16 @@ bool read(Port& p, Clock ms, uint8_t addr, uint8_t reg, uint32_t& v) {
   return false;
 }
 
-// 16 мікрокроків, тихий режим StealthChop. true, якщо драйвер прийняв усі записи.
+// Мотор екструдера K1 на 40 мм/с робить майже 6 об/с, тому 8 мікрокроків (драйвер сам згладжує
+// їх до 256) і режим SpreadCycle, як у прошивці K1. true, якщо драйвер прийняв усі записи.
 template <class Port, class Clock>
 bool begin(Port& p, Clock ms, uint8_t addr, float runA, float holdA, float rSense) {
   uint32_t before, after;
   if (!read(p, ms, addr, IFCNT, before)) return false;
-  write(p, addr, GCONF, 0x000001C0);
+  write(p, addr, GCONF, 0x000001C4);
   write(p, addr, GSTAT, 0x7);
   write(p, addr, IHOLD_IRUN, uint32_t(6) << 16 | uint32_t(currentCode(runA, rSense)) << 8 | currentCode(holdA, rSense));
-  write(p, addr, CHOPCONF, 0x14030053);
+  write(p, addr, CHOPCONF, 0x15030053);
   return read(p, ms, addr, IFCNT, after) && uint8_t(after - before) == 4;
 }
 }  // namespace tmc

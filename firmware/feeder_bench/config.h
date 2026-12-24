@@ -6,7 +6,7 @@
 
 struct Config {
   Settings feed;
-  float runAmps = 0.5f;   // починайте з малого
+  float runAmps = 0.5f;   // стільки ж задає прошивка K1
   float holdAmps = 0.2f;
   float invertDir = 0;    // 1, якщо крутить назад
 };
@@ -21,9 +21,9 @@ inline const Field FIELDS[] = {
     {"speed", "Найбільша швидкість, мм/с", 5, 60, 1, [](Config& c) -> float& { return c.feed.maxSpeed; }},
     {"jog", "Швидкість від кнопки, мм/с", 2, 40, 1, [](Config& c) -> float& { return c.feed.jogSpeed; }},
     {"accel", "Прискорення, мм/с²", 50, 1000, 10, [](Config& c) -> float& { return c.feed.accel; }},
-    {"tail", "Доподати після кінця нитки, мм", 17, 60, 1, [](Config& c) -> float& { return c.feed.tailMm; }},
+    {"tail", "Доподати після кінця нитки, мм", 40, 90, 1, [](Config& c) -> float& { return c.feed.tailMm; }},
     {"jam", "Затор після, мм", 40, 500, 10, [](Config& c) -> float& { return c.feed.jamMm; }},
-    {"run", "Струм мотора, А", 0.1f, 0.9f, 0.05f, [](Config& c) -> float& { return c.runAmps; }},
+    {"run", "Струм мотора, А", 0.1f, 0.7f, 0.05f, [](Config& c) -> float& { return c.runAmps; }},
     {"hold", "Струм утримання, А", 0.05f, 0.5f, 0.05f, [](Config& c) -> float& { return c.holdAmps; }},
     {"inv", "Зворотний напрямок (0 або 1)", 0, 1, 1, [](Config& c) -> float& { return c.invertDir; }},
 };

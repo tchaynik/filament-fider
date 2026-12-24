@@ -1,4 +1,4 @@
-// Стенд автоподавача: ESP32-S3 SuperMini, один TMC2209, каретка, вхідний мікроперемикач.
+// Стенд автоподавача: ESP32-S3 SuperMini, один TMC2209 з екструдером Creality K1, каретка, вхідний мікроперемикач.
 // Плата в Arduino IDE: "ESP32S3 Dev Module", USB CDC On Boot: Enabled.
 #include <Preferences.h>
 #include "feeder.h"
@@ -16,10 +16,10 @@ const int RGB_LED = 48;   // світлодіод на платі: синій, �
 
 // Струм, швидкості й напрямок задаються на сторінці Wi-Fi, початкові значення в config.h і feeder.h
 const float R_SENSE = 0.11;                   // резистори на модулі драйвера, Ом
-const float GEAR_D = 7.4;                     // робочий діаметр шестерні, мм
+const float MM_PER_REV = 6.9;                 // нитки за оберт мотора екструдера K1 (rotation_distance у прошивці K1)
 const bool FILAMENT_LEVEL = LOW;              // рівень на вході, коли нитка є
 
-const float STEPS_PER_MM = 200 * 16 / (PI * GEAR_D);
+const float STEPS_PER_MM = 200 * tmc::MICROSTEPS / MM_PER_REV;  // 231,9
 const uint32_t TICK_HZ = 40000;
 
 Feeder feeder;
@@ -56,7 +56,7 @@ float volts(int pin) {
 
 void startDriver() {
   driverOk = tmc::begin(Serial1, millis, 0, config.runAmps, config.holdAmps, R_SENSE);
-  Serial.println(driverOk ? "TMC2209: OK" : "TMC2209: немає відповіді. Перевірте 12 В, UART та адресу 0.");
+  Serial.println(driverOk ? "TMC2209: OK" : "TMC2209: немає відповіді. Перевірте 24 В, UART та адресу 0.");
 }
 
 void help() {

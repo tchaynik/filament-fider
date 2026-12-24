@@ -6,7 +6,7 @@ part "Кришка модуля подачі" {
   or made by print(process: "SLS"), material "PA12"
   param top_z: length = 68 mm in 68..80 mm "Верх кришки"
   param wall: length = 2.4 mm in 1.6..3 mm "Стінка"
-  sketch plan on xy(4 mm) { outline = polygon([[-52 mm, -50 mm], [-52 mm, -104 mm], [-27 mm, -168 mm], [-27 mm, -220 mm], [27 mm, -220 mm], [27 mm, -168 mm], [52 mm, -104 mm], [52 mm, -50 mm]], corner: [4 mm, 24 mm, 24 mm, 10 mm, 10 mm, 24 mm, 24 mm, 4 mm]) }
+  sketch plan on xy(4 mm) { outline = polygon([[-52 mm, -84 mm], [-52 mm, -104 mm], [-27 mm, -168 mm], [-27 mm, -220 mm], [27 mm, -220 mm], [27 mm, -168 mm], [52 mm, -104 mm], [52 mm, -84 mm]], corner: [4 mm, 24 mm, 24 mm, 10 mm, 10 mm, 24 mm, 24 mm, 4 mm]) }
   body = extrude(plan, top_z - 4 mm)
   // Ніс спадає до виходу, щоб кришка була легшою
   sketch nose_side on yz(60 mm) { wedge = polygon([[-128 mm, 80 mm], [-178 mm, 53 mm], [-230 mm, 53 mm], [-230 mm, 80 mm]]) }
@@ -22,12 +22,8 @@ part "Кришка модуля подачі" {
   nose_posts = extrude(nose_posts_plan, 47.5 mm)
   post_taps = hole(tall_posts.start, at: [[46 mm, 107 mm], [-46 mm, 107 mm]], d: 2.8 mm, depth: 14 mm)
   nose_taps = hole(nose_posts.start, at: [[20.8 mm, 206 mm], [-20.8 mm, 206 mm]], d: 2.8 mm, depth: 14 mm)
-  // Бобишки регулювання притиску
-  sketch boss_plan on xy(top_z - 1 mm) { bosses = circle(d: 11 mm, center: [8 mm, -92 mm]) + circle(d: 11 mm, center: [-8 mm, -92 mm]) }
-  tension_bosses = extrude(boss_plan, 7 mm, down: true)
-  tension_holes = hole(body.top, at: [[8 mm, -92 mm], [-8 mm, -92 mm]], d: 4.3 mm)
-  // Вирізи для вхідної плити, носа та язиків основи
-  sketch back_cut on xz(56 mm) { doorway = rect(44 mm, 47 mm, center: [0, 23.4 mm], corner: [0, 0, 3 mm, 3 mm]) + rect(19 mm, 8.4 mm, center: [35 mm, 4.2 mm]) + rect(19 mm, 8.4 mm, center: [-35 mm, 4.2 mm]) }
+  // Вікно для Y-з'єднувача й дротів моторів, виріз для носа
+  sketch back_cut on xz(90 mm) { doorway = rect(50 mm, 24 mm, center: [0, 34.5 mm], corner: 3 mm) }
   back_openings = cut(back_cut, depth: 10 mm)
   sketch front_cut on xz(225 mm) { doorway = rect(28.6 mm, 48.8 mm, center: [0, 24.4 mm], corner: [0, 0, 3 mm, 3 mm]) }
   front_opening = cut(front_cut, depth: 12 mm)
@@ -36,9 +32,9 @@ part "Кришка модуля подачі" {
   sketch port_cut on port { doorway = rect(38.8 mm, 45.4 mm, center: [0, 22.7 mm], corner: [0, 0, 3 mm, 3 mm]) }
   port_opening = cut(port_cut, depth: 10 mm)
   // Кнопки каналів A і B
-  key_holes = hole(body.top, at: [[34 mm, -78 mm], [-34 mm, -78 mm]], d: 16.6 mm)
+  key_holes = hole(body.top, at: [[30 mm, -98 mm], [-30 mm, -98 mm]], d: 16.6 mm)
   // Позначки каналів
-  sketch marks on body.top { a = text("A", height: 7 mm, font: bold, at: [-34 mm, -99 mm], align: center) + text("B", height: 7 mm, font: bold, at: [34 mm, -99 mm], align: center) }
+  sketch marks on body.top { a = text("A", height: 7 mm, font: bold, at: [-30 mm, -117 mm], align: center) + text("B", height: 7 mm, font: bold, at: [30 mm, -117 mm], align: center) }
   letters = cut(marks, depth: 0.6 mm)
   frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
 }

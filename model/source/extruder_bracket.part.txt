@@ -1,0 +1,31 @@
+partdown 3
+part "Тримач екструдера K1" {
+  material "PETG"
+  color "#f0703a"
+  made by print
+  // Осі як у екструдера. Деталь симетрична, тому для A і B однакова
+  param half_gap: length = 19.3 mm in 18..24 mm "Від нитки до полиці"
+  param screw_y: length = 10.2 mm in 6..14 mm "Гвинти від осі нитки"
+  param low_z: length = 9.3 mm in 5..15 mm "Нижній гвинт від виходу"
+  param pitch: length = 20 mm in 12..26 mm "Між гвинтами"
+  let t = 6 mm
+  sketch plan on xy(3 mm) {
+    all = rect(2 * half_gap + 2 * t, 27.5 mm, center: [0, 1.75 mm], corner: 1.5 mm)
+    // Паз обходить бокові рейки екструдера
+    room = rect(2 * half_gap, 30 mm, center: [0, 9.5 mm])
+    relief = rect(2 * half_gap + 5 mm, 13.2 mm, center: [0, 0.6 mm])
+    outline = all - room - relief
+  }
+  frame_c = extrude(plan, 33 mm)
+  // Пази по 5 мм, щоб підігнати під справжній екструдер
+  sketch slot_plan on yz(40 mm) {
+    s = slot(from: [screw_y, low_z - 1 mm], to: [screw_y, low_z + 1 mm], width: 3.4 mm) + slot(from: [screw_y, low_z + pitch - 1 mm], to: [screw_y, low_z + pitch + 1 mm], width: 3.4 mm)
+  }
+  slots = cut(slot_plan, depth: 80 mm)
+  // Різьба M3 під гвинти знизу шасі, однакова з обох боків
+  feet_low = cut(along: [[-half_gap - 7 mm, -9 mm, 9 mm], [-half_gap + 4 mm, -9 mm, 9 mm]], d: 2.8 mm)
+  feet_low_2 = cut(along: [[-half_gap - 7 mm, -9 mm, 30 mm], [-half_gap + 4 mm, -9 mm, 30 mm]], d: 2.8 mm)
+  feet_up = cut(along: [[half_gap - 4 mm, -9 mm, 9 mm], [half_gap + 7 mm, -9 mm, 9 mm]], d: 2.8 mm)
+  feet_up_2 = cut(along: [[half_gap - 4 mm, -9 mm, 30 mm], [half_gap + 7 mm, -9 mm, 30 mm]], d: 2.8 mm)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}
