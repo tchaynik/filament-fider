@@ -7,12 +7,13 @@
 #include "users.h"
 
 namespace cli {
-enum class Op : uint8_t { None, Bad, Help, Status, Watch, Plot, Feed, Auto, Stop, Get, Set, Defaults, Cal, Driver, Regs, RegRead, Load, Wifi, Json, Ping, Jog, User };
+enum class Op : uint8_t { None, Bad, Help, Status, Watch, Plot, Feed, Auto, Stop, Get, Set, Defaults, Cal, Driver, Regs, RegRead, Load, Wifi, Json, Ping, Jog, User, Telegram };
 
 struct Request {
   Op op = Op::None;
   float a = 0, b = 0;           // feed: мм і мм/с; watch, plot: період, мс (0 = вимкнути)
   char what = 0;                // cal: n, 0, 1; json: 0 або 1; wifi: 0, 1, i(стан), a(точка), c(клієнт), r(стандартні);
+                                // tg: i(стан), t(токен), l(під'єднати чат), p(пробне), 0(вимкнути);
                                 // user: i(перелік), a(додати), p(пароль), l(роль), d(видалити), 1 і 0(увімкнути, вимкнути), n(нове ім'я)
   uint8_t reg = 0;
   uint8_t ch = 0;               // канал: 0 = A, 1 = B
@@ -30,7 +31,7 @@ inline Role need(Op op) {
   switch (op) {
     case Op::None: case Op::Bad: case Op::Help: case Op::Ping: case Op::Json: case Op::Status: case Op::Watch: case Op::Plot: return Role::Viewer;
     case Op::Jog: case Op::Auto: case Op::Stop: return Role::Operator;
-    case Op::Wifi: case Op::User: return Role::Admin;
+    case Op::Wifi: case Op::User: case Op::Telegram: return Role::Admin;
     default: return Role::Expert;
   }
 }
@@ -69,11 +70,57 @@ const char HELP[] =
     "  wifi ap НАЗВА ПАРОЛЬ        власна точка доступу\n"
     "  wifi client НАЗВА [ПАРОЛЬ]  під'єднатися до наявної мережі\n"
     "  wifi reset         стандартні назва й пароль\n"
+    "Сповіщення в Telegram\n"
+    "  tg                 стан\n"
+    "  tg token ТОКЕН     бот від @BotFather, далі tg link\n"
+    "  tg link [ІМ'Я]     код, щоб користувач під'єднав свій Telegram, без імені ваш\n"
+    "  tg test            пробне повідомлення\n"
+    "  tg off             забути бота й чати\n"
     "Користувачі для входу через Wi-Fi, ролі viewer, operator, expert, admin\n"
     "  user               перелік\n"
     "  user add ІМ'Я ПАРОЛЬ РОЛЬ\n"
     "  user pass ІМ'Я ПАРОЛЬ, user role ІМ'Я РОЛЬ, user name ІМ'Я НОВЕ\n"
     "  user on|off|del ІМ'Я\n";
+
+// Дія над користувачем словами, для журналу. what як у Request.
+inline void userText(char* t, size_t n, char what, const char* user, Role role, const char* to) {
+  switch (what) {
+    case 'a': snprintf(t, n, "Додати користувача %s, роль %s", user, ROLE_NAMES[(int)role]); break;
+    case 'p': snprintf(t, n, "Змінити пароль користувача %s", user); break;
+    case 'l': snprintf(t, n, "Змінити роль %s на %s", user, ROLE_NAMES[(int)role]); break;
+    case 'n': snprintf(t, n, "Перейменувати %s на %s", user, to); break;
+    case 'd': snprintf(t, n, "Видалити користувача %s", user); break;
+    default: snprintf(t, n, "%s користувача %s", what == '1' ? "Увімкнути" : "Вимкнути", user);
+  }
+}
+
+// Команда словами, для журналу. false: вона нічого не змінює, записувати не треба.
+inline bool actionText(const Request& r, char* t, size_t n) {
+  char ch = 'A' + r.ch;
+  switch (r.op) {
+    case Op::Feed: snprintf(t, n, "Подати %g мм, котушка %c", r.a, ch); return true;
+    case Op::Jog: snprintf(t, n, "Протягнути нитку %c", ch); return true;
+    case Op::Auto: snprintf(t, n, "%s автоматику", r.what ? "Увімкнути" : "Вимкнути"); return true;
+    case Op::Stop: snprintf(t, n, "Зупинити мотори"); return true;
+    case Op::Set: snprintf(t, n, "Параметр %s: %s", r.field->key, r.text); return true;
+    case Op::Defaults: snprintf(t, n, "Повернути початкові параметри"); return true;
+    case Op::Cal: snprintf(t, n, "Калібрування каретки: %s", r.what == 'n' ? "магніт забрано" : r.what == '0' ? "біля котушок" : "біля принтера"); return true;
+    case Op::Driver: snprintf(t, n, "Налаштувати драйвер %c знову", ch); return true;
+    case Op::Wifi:
+      if (r.what == 'i') return false;
+      if (r.what < 2) snprintf(t, n, "%s Wi-Fi", r.what ? "Увімкнути" : "Вимкнути");
+      else if (r.what == 'r') snprintf(t, n, "Повернути стандартну мережу Wi-Fi");
+      else snprintf(t, n, "Wi-Fi: %s %s", r.what == 'c' ? "домашня мережа" : "власна мережа", r.ssid);
+      return true;
+    case Op::User: if (r.what == 'i') return false; userText(t, n, r.what, r.user, r.role, r.name); return true;
+    case Op::Telegram:
+      if (r.what == 'i') return false;
+      if (r.what == 'l') snprintf(t, n, "Код Telegram для %s", r.user);
+      else snprintf(t, n, "Telegram: %s", r.what == 't' ? "новий бот" : r.what == 'p' ? "пробне повідомлення" : "вимкнути бота");
+      return true;
+    default: return false;
+  }
+}
 
 inline bool number(const char* s, float& out) {
   char b[16];
@@ -188,6 +235,20 @@ inline Request parseOne(const char* line) {
       if (!why) { strcpy(r.ssid, w[2]); strcpy(r.pass, w[3]); }
     } else return bad("wifi [on|off|ap|client|reset], докладно: help");
     return why ? bad(why) : r;
+  }
+  if (is("tg")) {
+    r.op = Op::Telegram;
+    r.what = n == 1 ? 'i' : n == 3 && same(w[1], "token") ? 't' : n == 3 && same(w[1], "link") ? 'l' : n != 2 ? 0 : same(w[1], "link") ? 'l' : same(w[1], "test") ? 'p' : same(w[1], "off") ? '0' : 0;
+    if (!r.what) return bad("tg [token|link|test|off], докладно: help");
+    if (r.what == 'l' && n == 3) {
+      if (const char* e = badName(w[2])) return bad(e);
+      strcpy(r.user, w[2]);
+    }
+    if (r.what == 't') {
+      if (strlen(w[2]) >= sizeof r.pass) return bad("задовгий токен");
+      strcpy(r.pass, w[2]);
+    }
+    return r;
   }
   if (is("user")) {
     r.op = Op::User;

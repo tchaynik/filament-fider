@@ -20,3 +20,4 @@ struct FakeWiFi {
   IPAddress softAPIP() { return {}; }
 };
 inline FakeWiFi WiFi;
+inline void configTime(long, int, const char*) {}

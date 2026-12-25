@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <functional>
 #include <map>
 #include <string>
@@ -35,6 +36,11 @@ const uint32_t portMAX_DELAY = ~0u;
 inline SemaphoreHandle_t xSemaphoreCreateMutex() { return new bool(false); }
 inline void xSemaphoreTake(SemaphoreHandle_t h, uint32_t) { if (*h) { puts("подвійний lock"); _Exit(1); } *h = true; }
 inline void xSemaphoreGive(SemaphoreHandle_t h) { *h = false; }
+struct FakeQueue { size_t max, size; std::deque<std::string> list; };
+typedef FakeQueue* QueueHandle_t;
+inline QueueHandle_t xQueueCreate(size_t n, size_t size) { return new FakeQueue{n, size, {}}; }
+inline bool xQueueSend(QueueHandle_t q, const void* p, int) { if (q->list.size() == q->max) return false; q->list.emplace_back((const char*)p, q->size); return true; }
+inline bool xQueueReceive(QueueHandle_t q, void* p, int) { if (q->list.empty()) return false; memcpy(p, q->list[0].data(), q->size); q->list.pop_front(); return true; }
 inline void xTaskCreatePinnedToCore(void (*)(void*), const char*, int, void*, int, void*, int) {}
 
 inline void esp_fill_random(void* p, size_t n) {

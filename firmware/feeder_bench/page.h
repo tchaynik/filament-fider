@@ -33,6 +33,16 @@ label.pick{display:flex;align-items:center;padding:.6rem 0}.pick input{flex:none
 details{border-top:1px solid var(--line);padding:.25rem 0}summary{padding:.75rem 0;font-weight:700;cursor:pointer}summary span{font-weight:400;color:var(--soft);margin-left:.75rem}
 .row{display:flex;flex-wrap:wrap;gap:.75rem;margin:1rem 0}
 ol.steps{padding-left:1.4rem;max-width:38rem}ol.steps li{padding:.6rem 0 .6rem .4rem}ol.steps button{display:block;margin-top:.5rem}
+.wizard{list-style:none;counter-reset:n;padding:0;margin:1.5rem 0;max-width:40rem}.wizard>li{counter-increment:n;position:relative;padding:0 0 1.5rem 3.25rem}
+.wizard>li:not(:last-child)::after{content:"";position:absolute;left:1.05rem;top:2.4rem;bottom:.1rem;width:3px;background:var(--line)}
+.wizard>li::before{content:counter(n);position:absolute;left:0;width:2.25rem;height:2.25rem;line-height:2rem;text-align:center;font-weight:800;border:2px solid var(--line);border-radius:50%;color:var(--soft)}
+.wizard>.here::before{background:var(--ink);border-color:var(--ink);color:var(--on)}.wizard>.done::before{content:"\2713";border-color:var(--ink);color:var(--ink)}
+.wizard h2{margin:0;padding-top:.2rem;font-size:1.25rem}.wizard>li:not(.here):not(.done) h2{color:var(--soft);font-weight:400}.wizard ol{padding-left:1.3rem}.wizard ol li{padding:.4rem 0}
+.wizard code{font:700 1rem ui-monospace,monospace;overflow-wrap:anywhere;background:var(--top);padding:.15rem .4rem;border-radius:.3rem}.copy{min-height:2.5rem;padding:.3rem .8rem;margin:.25rem 0 0 .4rem}
+.person{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:space-between;max-width:40rem;border-top:1px solid var(--line);padding:.6rem 0}
+.log{list-style:none;padding:0;max-width:46rem}.log li{display:grid;grid-template-columns:9rem 1fr;gap:.1rem 1rem;border-top:1px solid var(--line);padding:.6rem 0}.log time{color:var(--soft)}.log span{grid-column:2}
+@media(max-width:30rem){.log li{grid-template-columns:1fr}.log span{grid-column:1}}
+a.main{background:var(--ink);color:var(--on)}
 /* головна */
 .say{display:flex;gap:.9rem;align-items:flex-start}.say i{flex:none;width:1.4rem;height:1.4rem;margin-top:.3rem;border-radius:50%;border:2px solid var(--ink);background:var(--top)}
 #hint{min-height:2.8em}
@@ -145,6 +155,27 @@ const char CALIBRATION[] = R"HTML(<h2>Каретка</h2><p>Каретка по�
 <li>Пересуньте до принтера, до упору.<button onclick="c('cal front','Запам\'ятав переднє положення')">Каретка біля принтера</button></ol><p id=told role=status></p>)HTML";
 const char CALIBRATION_SCRIPT[] = R"HTML(<script>poll(s=>$('pos').textContent=!s?"немає зв'язку":!s.hall?"датчики Холла не під'єднано":!s.posOk?'магніта не видно':s.pos<.05?'біля котушок':s.pos>.95?'біля принтера':Math.round(s.pos*100)+'% шляху до принтера')</script>)HTML";
 
+const char TG_INTRO[] = R"HTML(<p>Подавач напише вам, коли котушка закінчилась і друк перейшов на іншу, коли нитки не лишилося зовсім, коли стався затор або збій. А ви зможете спитати бота, що відбувається, або зупинити подачу. Чотири кроки, близько п'яти хвилин.</p>)HTML";
+const char TG_READY[] = R"HTML(<p class=note>Усе працює.</p><p>Подавач напише, коли в режимі автоматики:</p><ul><li>котушка закінчилась і друк перейшов на іншу</li><li>нитка закінчилась, а резерву немає</li><li>стався затор або збій подачі</li></ul><p class=soft>Без інтернету подача працює як завжди, а повідомлення надійдуть, коли зв'язок повернеться.</p>)HTML";
+const char TG_WIFI[] = R"HTML(<p>Зараз подавач не у вашій домашній мережі, тож інтернету в нього немає.</p><ol><li>Натисніть кнопку нижче, виберіть «Подавач заходить у вашу домашню мережу», впишіть її назву й пароль, збережіть.</li>
+<li>Поверніть телефон у домашню мережу.</li><li>Відкрийте <b>http://podavach.local</b>. Не відкривається? Знайдіть адресу пристрою podavach у списку роутера.</li><li>Увійдіть, відкрийте Налаштування, потім Сповіщення в Telegram. Майстер продовжить із другого кроку.</li></ol>
+<p><a class="button main" href=/wifi>Під'єднати до домашньої мережі</a></p>)HTML";
+const char TG_BOT_A[] = R"HTML(<p>Бот це адресат, від якого вам писатиме подавач. Його безкоштовно створює сам Telegram, у чаті з BotFather. BotFather пише англійською, але відповідати треба лише тричі.</p>
+<ol><li>Відкрийте BotFather і натисніть <b>Start</b>.<br><a class=button target=_blank rel=noreferrer href=https://t.me/BotFather>Відкрити BotFather</a><br><span class=soft>Справжній має синю позначку й ім'я @BotFather.</span></li>
+<li>Надішліть йому <code>/newbot</code><button type=button class=copy>Скопіювати</button></li>
+<li>Він спитає назву (choose a name). Надішліть будь-яку, наприклад <code>Подавач</code><button type=button class=copy>Скопіювати</button></li>
+<li>Він спитає ім'я (choose a username). Воно має бути вільним і закінчуватися на bot. Можна взяти це: <code>)HTML";
+const char TG_BOT_B[] = R"HTML(</code><button type=button class=copy>Скопіювати</button><br><span class=soft>Відповів «already taken»? Змініть кілька літер і надішліть знову.</span></li>
+<li>Він надішле повідомлення з токеном після слів «Use this token to access the HTTP API». Це довгий рядок такого вигляду: <code>123456789:AAH...</code> Натисніть на нього в Telegram, він скопіюється.</li>
+<li>Поверніться сюди, вставте токен і натисніть кнопку.</li></ol>
+<form method=post action=/telegram><label class=field>Токен<input name=token autocomplete=off autocapitalize=none spellcheck=false maxlength=80 required></label><button class=main name=do value=token>Перевірити токен</button></form>
+<p class=soft>Токен це ключ до бота, нікому його не показуйте. Він зберігається лише в пам'яті подавача.</p>)HTML";
+const char TG_PEOPLE[] = R"HTML(<h2>Хто під'єднаний</h2><p>Кожен під'єднується сам: входить сюди під своїм ім'ям, відкриває Профіль і бере там код. Права в Telegram такі самі, як на сторінці: перегляд може лише /status, оператор і вище ще /pause та /resume. Інші люди в групі з ботом нічого не можуть.</p>)HTML";
+const char LOG_SCRIPT[] = "<script>document.querySelectorAll('[data-t]').forEach(x=>x.textContent=new Date(x.dataset.t*1000).toLocaleString('uk',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}))</script>";
+const char TG_SCRIPT[] = R"HTML(';
+document.querySelectorAll('.copy').forEach(b=>b.onclick=()=>{const t=document.createElement('textarea');t.value=b.previousElementSibling.textContent;document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();b.focus();b.textContent=ok?'Скопійовано':'Виділіть і скопіюйте'})
+setInterval(()=>{const t=document.querySelector('[name=token]');if(document.hidden||t&&t.value)return;fetch('/telegram/state').then(r=>r.ok?r.text():mark).then(x=>{if(x!=mark)location.reload()}).catch(()=>{})},1500)
+</script>)HTML";
 const char LOGIN[] = R"HTML(<h1>Вхід у подавач</h1><form method=post action=/login><label class=field>Ім'я<input name=name autocapitalize=none autocomplete=username required></label>
 <label class=field>Пароль<input name=pass type=password autocomplete=current-password required></label><button class=main>Увійти</button></form>)HTML";
 }  // namespace web

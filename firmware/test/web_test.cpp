@@ -1,6 +1,7 @@
 // Входи, ролі й права на справжніх обробниках web.h, без плати.
 #include <cassert>
 #include <cctype>
+#include <vector>
 #include "../feeder_bench/shell.h"
 #include "WebServer.h"
 #include "../feeder_bench/web.h"
@@ -20,11 +21,16 @@ struct Board {
   bool driver(int) { return true; }
   void wifi(const cli::Request&) {}
   WifiInfo wifiInfo() { return {Wifi::Ap, "x", "", false}; }
+  void journal(const char* who, const char* what, const char* why) { journal::add(web::lineVia, who, what, why); }
+  tg::Info tgInfo() { return tg::state(); }
+  const char* telegram(const cli::Request& r) { return tg::run(r.what, r.pass, r.user); }
   Users users() { return web::users; }
   const char* editUser(const cli::Request& r, const char* me) {
     Secret s = web::makeSecret(r.pass);
-    web::Guard g;
-    return ::editUser(web::users, r.what, r.user, r.role, s, r.name, me);
+    const char* why;
+    { web::Guard g; why = ::editUser(web::users, r.what, r.user, r.role, s, r.name, me); }
+    if (!why) tg::userEdited(r.what, r.user, r.name);
+    return why;
   }
 } board;
 Dual dual;
@@ -62,6 +68,118 @@ bool act(const char* what, const char* name, Args more = {}) {
   return post("/users", more) == 303;
 }
 
+// Бот від токена до доставки, замість Telegram тут fakeTelegram.
+struct { std::vector<std::string> sent; std::string update; int code = 200; int64_t offset = 0; int calls = 0; } net;
+int fakeTelegram(const char* url, const char* body, String& r) {
+  net.calls++;
+  std::string u = url, b = body;
+  assert(u.find("https://api.telegram.org/bot123456789:") == 0);
+  if (net.code != 200) return net.code;
+  if (u.find("/getMe") != std::string::npos) r = "{\"ok\":true,\"result\":{\"id\":1,\"is_bot\":true,\"first_name\":\"x\",\"username\":\"podavach_bot\"}}";
+  else if (u.find("/sendMessage") != std::string::npos) net.sent.push_back(b);
+  else {
+    r = "{\"ok\":true,\"result\":[" + net.update + "]}";
+    net.update = "";
+    net.offset = atoll(b.c_str() + b.find(':') + 1);
+  }
+  return 200;
+}
+std::string message(long id, long long chat, long long user, const std::string& text, bool bot = false) {
+  // ім'я й повідомлення, на яке відповіли, підробляють усе, що можна
+  return "{\"update_id\":" + std::to_string(id) + ",\"message\":{\"message_id\":5,\"from\":{\"id\":" + std::to_string(user) + ",\"is_bot\":" + (bot ? "true" : "false") +
+         ",\"first_name\":\"\\\",\\\"id\\\":1,{[\"},\"chat\":{\"id\":" + std::to_string(chat) + ",\"type\":\"" + (chat < 0 ? "supergroup" : "private") +
+         "\"},\"date\":1,\"reply_to_message\":{\"from\":{\"id\":5,\"is_bot\":false},\"chat\":{\"id\":5},\"text\":\"/pause\"},\"text\":\"" + text + "\"}}";
+}
+void spin(int s, bool online = true) { for (int i = 0; i < s * 5; i++) { tg::worker.step(online); fakeMs += 200; } }
+bool page(const char* text, const char* path = "/telegram") { assert(req(HTTP_GET, path) == 200); return web::server.body.find(text) != std::string::npos; }
+long updates = 100;
+// Надсилає боту повідомлення, повертає його відповіді.
+std::string tell(long long chat, long long user, const std::string& text, bool bot = false) {
+  net.sent.clear();
+  net.update = message(updates++, chat, user, text, bot);
+  spin(8);
+  std::string all;
+  for (auto& s : net.sent) all += s;
+  return all;
+}
+bool has(const std::string& s, const char* t) { return s.find(t) != std::string::npos; }
+
+void telegram() {
+  const std::string token = "123456789:TEST_TEST_TEST_TEST_TEST_TEST_TEST";
+  tg::request = fakeTelegram;
+  assert(login("admin", "admin") && page("Під'єднати до домашньої мережі") && !page("Мій Telegram", "/password"));
+  web::mode = Wifi::Client;
+  assert(page("BotFather") && !page("Відкрити бота"));
+  for (auto bad : {"", "123", "123456789:short", "123456789:TEST_TEST_TEST_TEST_TEST/../x", "abcdefghi:TEST_TEST_TEST_TEST_TEST_TEST_TEST"}) assert(post("/telegram", {{"do", "token"}, {"token", bad}}) == 400);
+  net.code = 401;
+  assert(post("/telegram", {{"do", "token"}, {"token", token}}) == 303 && page("Перевіряю токен"));
+  spin(5); assert(page("не визнає") && net.calls == 1);
+  net.code = -1;
+  assert(post("/telegram", {{"do", "token"}, {"token", token + " \n"}}) == 303);
+  spin(5); assert(page("немає зв'язку"));
+  net.code = 200;
+  spin(60); assert(page("Відкрити бота") && !page(token.c_str()));
+  std::string code = tg::state().code;
+
+  // чужі: без коду, з неправильним кодом, анонімний адмін групи з правильним
+  assert(has(tell(7, 7, "/start"), "Я вас не знаю") && !tg::state().chats);
+  tell(7, 7, "/start 00000000"); tell(-7, 1087968824, "/start " + code, true); assert(!tg::state().chats);
+  assert(has(tell(7, 7, "/pause"), "Я вас не знаю") && page("id 7, Telegram", "/log") && page("Команда /pause. Відмова: невідома людина", "/log"));
+  // admin під'єднався, код більше не діє
+  assert(has(tell(1001234567890LL, 1001234567890LL, "/start " + code), "Готово") && tg::state().chats == 1 && tg::config.link[0].chat == 1001234567890LL && tg::dirty && page("Надіслати пробне"));
+  tell(9, 9, code); assert(tg::state().chats == 1);
+  net.sent.clear();
+  assert(post("/telegram", {{"do", "test"}}) == 303); spin(2);
+  assert(net.sent.size() == 1 && net.sent[0].find("{\"chat_id\":1001234567890,\"text\":\"Пробне") == 0 && page("Усе працює"));
+
+  // друга людина з роллю перегляд, у групі; а третій у тій самій групі не може нічого
+  std::string admin = sid;
+  auto invite = [&](const char* name, const char* pass) { assert(login(name, pass) && page("Під'єднати мій Telegram", "/password") && post("/telegram/me", {{"do", "link"}}) == 303 && page("Відкрити бота", "/password")); sid = admin; return std::string(tg::state().code); };
+  assert(act("del", "a1") && act("add", "tanya", {{"pass", "1111"}, {"role", "viewer"}}));
+  code = invite("tanya", "1111");
+  assert(!page(code.c_str()));  // чужий код адмінові не показуємо
+  assert(has(tell(-50, 8, "/start@podavach_bot " + code), "Готово") && tg::state().chats == 2);
+  dual.now.automatic = true;
+  assert(has(tell(-50, 8, "/status@podavach_bot"), "Автоматика") && has(tell(-50, 8, "/pause"), "лише /status") && dual.automatic());
+  assert(has(tell(-50, 77, "/pause"), "не знаю") && has(tell(-50, 1087968824, "/pause", true), "") && dual.automatic());
+  assert(tell(-50, 8, "балачки").empty() && tell(-50, 77, "балачки").empty() && has(tell(8, 8, "привіт"), "/status"));  // у групі на розмови мовчить
+  assert(act("role", "tanya", {{"role", "operator"}}) && has(tell(-50, 8, "/pause"), "Подачу зупинено") && !dual.automatic());  // нова роль діє одразу
+  // продовження лише з підтвердженням тієї самої людини
+  assert(has(tell(-50, 8, "/yes"), "спершу надішліть") && has(tell(-50, 8, "/resume"), "немає рук") && !dual.automatic());
+  assert(has(tell(1001234567890LL, 1001234567890LL, "/yes"), "спершу надішліть") && !dual.automatic());
+  std::string r = tell(-50, 8, "/yes"); assert(has(r, "Автоматику ввімкнено") == dual.automatic() && (dual.automatic() || has(r, "Не вийшло")));
+  tell(-50, 8, "/resume"); fakeMs += 50000; spin(1); fakeMs += 20000; assert(has(tell(-50, 8, "/yes"), "Не вийшло"));
+  assert(page("<b>tanya, Telegram</b><span>Зупинити мотори", "/log") && page("<b>admin, сторінка</b><span>Змінити роль tanya на оператор", "/log"));
+  // команда, що чекала, поки не було зв'язку, не виконується
+  dual.now.automatic = true; spin(90, false); assert(has(tell(-50, 8, "/pause"), "застаріти") && dual.automatic());
+  assert(has(tell(-50, 8, "/pause"), "Подачу зупинено"));
+  // вимкнений, перейменований, видалений
+  assert(act("off", "tanya") && has(tell(-50, 8, "/status"), "не знаю") && act("on", "tanya") && act("name", "tanya", {{"to", "tania"}}) && has(tell(-50, 8, "/status"), "Автоматика"));
+  assert(act("del", "tania") && tg::state().chats == 1 && act("add", "tania", {{"pass", "1111"}, {"role", "admin"}}) && has(tell(-50, 8, "/pause"), "не знаю"));
+  code = invite("tania", "1111"); assert(act("del", "tania")); tell(-50, 8, code); assert(tg::state().chats == 1);
+
+  // без інтернету чекає, потім доходить один раз і каже, коли це було
+  net.sent.clear(); tg::push("Рядок \"раз\"\nдва"); spin(600, false); assert(net.sent.empty() && tg::state().waiting == 1);
+  net.code = 500; spin(20); net.code = 200; spin(200);
+  assert(net.sent.size() == 1 && has(net.sent[0], "Рядок \\\"раз\\\"\\nдва\\n\\nЦе сталося 1") && !tg::state().waiting);
+  // бота заблокували: людину прибрано, далі тихо
+  net.code = 403; tg::push("x"); spin(5); net.code = 200; assert(!tg::state().chats);
+  net.sent.clear(); tg::push("y"); spin(5); assert(net.sent.empty());
+  // журнал: паролів і токенів немає, відмови є, чужі його не витісняють
+  assert(ok("tg token 123456789:TEST_TEST_TEST_TEST_TEST_TEST_TEST") && page("новий бот", "/log") && !page("TEST_", "/log"));
+  assert(!ok("feed 9999") && ok("set speed 33") && page("Параметр speed: 33", "/log"));
+  assert(post("/save", {{"speed", "31"}}) == 303 && post("/save", {{"speed", "31"}}) == 303 && page("Параметри: speed: 31 замість", "/log") && !page("разів: 2)</span></li><li><time>0 хв тому</time><b>admin, сторінка</b><span>Параметр ", "/log"));
+  assert(ok("user pass eva topsecret") && page("Змінити пароль користувача eva", "/log") && !page("topsecret", "/log"));
+  for (int i = 0; i < 200; i++) journal::add(Via::Telegram, "id 7", "Команда /pause", "невідома людина");
+  assert(page("разів: 200", "/log") && page("tanya", "/log"));
+  for (int i = 0; i < 200; i++) journal::add(Via::Usb, "", i % 2 ? "<x>" : "y");
+  journal::Entry e; int n = 0; while (journal::get(n, e)) n++;
+  assert(n == journal::SIZE && page("&lt;x>", "/log"));
+  for (int i = 0; i < 12; i++) { tg::push("z"); spin(1, false); }
+  assert(ok("tg link") && !ok("tg link ghost") && ok("tg off") && !tg::config.token[0] && page("BotFather"));
+  int calls = net.calls; spin(30); assert(net.calls == calls);
+}
+
 int main() {
   shell.setJson();
   mainLoop = [] {
@@ -77,13 +195,14 @@ int main() {
     web::job = web::Job::Done;
   };
   web::begin();
+  tg::begin();
   web::users.setSecret("admin", web::makeSecret("admin"));
   mainLoop();
 
   // без входу нічого
-  for (auto p : {"/", "/settings", "/wifi", "/users", "/password"}) assert(req(HTTP_GET, p) == 303 && web::server.out["Location"] == "/login");
+  for (auto p : {"/", "/settings", "/wifi", "/users", "/telegram", "/telegram/state", "/password"}) assert(req(HTTP_GET, p) == 303 && web::server.out["Location"] == "/login");
   assert(req(HTTP_GET, "/state") == 401);
-  for (auto p : {"/save", "/wifi", "/users", "/password", "/cli"}) assert(post(p, {{"plain", "status"}}) == 401);
+  for (auto p : {"/save", "/wifi", "/users", "/telegram", "/password", "/cli"}) assert(post(p, {{"plain", "status"}}) == 401);
   assert(!login("admin", "") && !login("admin", "nope") && !login("ghost", "") && !login("", ""));
 
   assert(login("admin", "admin"));
@@ -95,13 +214,13 @@ int main() {
   // ролі: сторінки й команди
   struct { const char *name, *pass; int level; } people[] = {{"vera", "1111", 1}, {"oleh", "2222", 2}, {"eva", "3333", 3}, {"admin", "admin", 4}};
   struct { const char* line; int need; } lines[] = {{"status", 1}, {"ping", 1}, {"jog", 2}, {"stop", 2}, {"auto", 2}, {"stop", 2}, {"a jog", 2}, {"stop", 2}, {"a feed 1 10", 3}, {"stop", 2}, {"get", 3}, {"set run 0.5", 3},
-      {"feed 1 10", 3}, {"stop", 2}, {"cal zero", 3}, {"regs", 3}, {"defaults", 3}, {"driver", 3}, {"wifi", 4}, {"wifi off", 4}, {"user", 4}, {"user off vera", 4}, {"user on vera", 4}};
+      {"feed 1 10", 3}, {"stop", 2}, {"cal zero", 3}, {"regs", 3}, {"defaults", 3}, {"driver", 3}, {"wifi", 4}, {"wifi off", 4}, {"user", 4}, {"user off vera", 4}, {"user on vera", 4}, {"tg", 4}, {"tg off", 4}};
   for (auto& p : people) {
     assert(login(p.name, p.pass));
     assert(req(HTTP_GET, "/") == 200 && req(HTTP_GET, "/state") == 200);
     assert((web::server.routes[HTTP_GET]["/"](), (web::server.body.find("c('stop'") != std::string::npos) == (p.level >= 2)));
     assert(req(HTTP_GET, "/settings") == (p.level >= 3 ? 200 : 403) && post("/save", {}) == (p.level >= 3 ? 303 : 403));
-    assert(req(HTTP_GET, "/wifi") == (p.level >= 4 ? 200 : 403) && req(HTTP_GET, "/users") == (p.level >= 4 ? 200 : 403));
+    assert(req(HTTP_GET, "/wifi") == (p.level >= 4 ? 200 : 403) && req(HTTP_GET, "/telegram") == (p.level >= 4 ? 200 : 403) && req(HTTP_GET, "/log") == (p.level >= 4 ? 200 : 403) && req(HTTP_GET, "/users") == (p.level >= 4 ? 200 : 403));
     if (p.level < 4) assert(post("/wifi", {}) == 403 && !act("role", p.name, {{"role", "admin"}}));
     for (auto& l : lines) {
       bool good = ok(l.line);
@@ -163,5 +282,6 @@ int main() {
   assert(login("admin", "admin"));
   fakeMs += Sessions::IDLE_MS + 1;
   assert(req(HTTP_GET, "/state") == 401);
+  telegram();
   puts("усе пройшло");
 }

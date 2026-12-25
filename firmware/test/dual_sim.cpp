@@ -4,10 +4,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <initializer_list>
-#include "../feeder_bench/dual.h"
+#include <string>
+#include "../feeder_bench/notify.h"
 
 struct World {
   Dual d;
+  Watcher watcher;
+  std::string told;  // усі сповіщення поспіль
+  int notes = 0;
   // Нитка: кінчик і хвіст, мм від датчика C. Координата до каретки = після каретки + p.
   // Шестерні каналу -97, датчик каналу -67, шестерні принтера G.
   struct Fil { bool here = false; float tip = 0, len = 0; };
@@ -36,6 +40,9 @@ struct World {
     d.update(dt, in());
     if (d.needWrite()) d.flash = d.saved().pack();
     sawSignal |= d.signal;
+    char text[320];
+    DualIn seen = in();
+    if (watcher.update(dt, d, seen.common, seen.filament, text)) { told += text; told += "\n"; notes++; }
     float a = pull * dt;
     float s[2];
     for (int i = 0; i < 2; i++) { s[i] = d.motorOn(i) ? d.speed[i] * dt : 0; fed[i] += s[i]; }
@@ -124,7 +131,7 @@ int main() {
       w.good(!now);
       assert(w.d.ch[now].state == State::Empty && w.f[now].tip > -63 && w.f[now].tip < -60);
     }
-    char b[60]; snprintf(b, 60, "4 заміни, нитка %.1f мм/с", v); w.show(b); assert(!w.sawSignal);
+    char b[60]; snprintf(b, 60, "4 заміни, нитка %.1f мм/с", v); w.show(b); assert(!w.sawSignal && w.notes == 4 && w.told.find("друк іде з котушки B") < w.told.find("друк іде з котушки A"));
   }
   for (int again : {1, 0}) {  // другої котушки немає: сигнал, коли звільнився C, далі заправили B або знову A
     World w; w.first(0, 2000); w.sawSignal = false;
@@ -132,6 +139,7 @@ int main() {
     w.run(.3f, 5); assert(w.sawSignal && w.d.signal);
     w.reload(again, 2500); w.run(1); assert(w.d.now.phase == Phase::Moved && !w.d.signal);
     w.run(400, 5); w.show(again ? "без резерву, заправили B" : "без резерву, заправили знову A"); w.good(again);
+    assert(w.told.find("резервної котушки немає") != std::string::npos && w.notes == (again ? 2 : 1));
   }
   { World w; w.put(0, 2000); w.put(1, 2000); w.button[0] = w.button[1] = true; w.run(30);  // обидві кнопки каналів тримають у порожній подавач
     w.button[0] = w.button[1] = false; w.run(1); w.show("заправляють обидва канали разом"); assert(!w.clash && w.d.now.active == 0 && w.f[1].tip < -55); }
@@ -147,15 +155,15 @@ int main() {
     assert(!w.d.setAutomatic(true, w.in())); w.run(350, 5); char b[60]; snprintf(b, 60, "пауза A+B, хвіст на %.0f мм", at); w.show(b); w.good(1); assert(!w.sawSignal); }
   { World w; w.first(0, 2000); w.reload(1, 2500); while (!(w.tail && w.tailEnd > 60)) w.step(5); w.d.stop(); float x = w.f[1].tip; w.run(30); assert(w.f[1].tip == x && !w.d.automatic()); }
   { World w; w.first(0, 2000); w.run(5, 5);  // драйвер зник (вимкнули 24 В), потім повернувся
-    w.d.ready[0] = false; w.run(1, 0); assert(w.d.speed[0] == 0 && !w.d.motorOn(0) && !w.sawSignal); w.run(3, 0); assert(w.d.signal);
+    w.d.ready[0] = false; w.run(1, 0); assert(w.d.speed[0] == 0 && !w.d.motorOn(0) && !w.sawSignal); w.run(5, 0); assert(w.d.signal && w.notes == 1 && w.told.find("Драйвер мотора A") == 0);
     w.d.ready[0] = true; w.run(20, 5); w.show("драйвер зник і повернувся"); w.good(0); assert(!w.d.signal); }
   { World w; w.first(0, 2000); w.d.ready[0] = false; w.power(); w.d.ready[0] = false; w.run(5); assert(!w.d.automatic() && w.d.waiting() && w.d.saved().automatic);  // 24 В пізніше за USB
     w.d.ready[0] = true; w.run(5, 5); w.show("24 В увімкнули пізніше"); w.good(0); }
   { World w; w.first(0, 2000); w.run(5, 5); w.noHall = true; w.step(5); w.noHall = false; w.run(5, 5); w.good(0);  // каретка: один збій і справжній обрив
-    w.noHall = true; w.run(1); assert(w.d.speed[0] == 0 && w.d.signal && w.d.swap.fault());
+    w.noHall = true; w.run(1); assert(w.d.speed[0] == 0 && w.d.signal && w.d.swap.fault()); w.run(3); assert(w.notes == 1 && w.told.find("каретку не видно") != std::string::npos);
     w.noHall = false; w.d.setAutomatic(false, w.in()); w.run(.1f); assert(!w.d.setAutomatic(true, w.in())); w.run(5, 5); w.good(0); }
   { World w; w.first(0, 2000); w.reload(1, 2500); w.noC = true; w.run(5, 5); assert(w.d.ch[0].state == State::Feed);  // датчик C від'єднався: B не рушає, принтеру сигнал
-    float x = w.f[1].tip; while (w.f[0].here) w.step(5); w.run(10, 5); w.show("датчик C від'єднано"); assert(!w.d.automatic() && w.f[1].tip == x && w.d.signal); }
+    float x = w.f[1].tip; while (w.f[0].here) w.step(5); w.run(10, 5); w.show("датчик C від'єднано"); assert(w.notes == 1 && w.told.find("датчик C") != std::string::npos); assert(!w.d.automatic() && w.f[1].tip == x && w.d.signal); }
   { World w; w.d.ready[0] = w.d.ready[1] = false; w.noHall = true; w.button[0] = true; w.run(5); assert(!w.d.motorOn(0) && w.d.setAutomatic(true, w.in())); }  // гола плата
   { World w; w.noA = w.noB = w.noC = true;  // жодного кінцевика: мотор веде лише кнопка, автоматика не вмикається
     w.put(0, 2000); w.button[0] = true; w.run(20); assert(w.d.speed[0] > 0 && w.fed[0] > 250); w.button[0] = false; w.run(.1f); assert(w.d.speed[0] == 0 && w.d.ch[0].state == State::Empty);

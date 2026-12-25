@@ -131,7 +131,7 @@ class Feeder:
     def _note(self, mark, text):
         if self.log:
             words = text.lower().split()
-            if words[:1] in (["wifi"], ["user"]) and len(words) > 2:
+            if words[:1] in (["wifi"], ["user"], ["tg"]) and len(words) > 2:
                 text = words[0] + " ***"  # паролів у лог не пишемо
             self.log.write(f"{time.strftime('%H:%M:%S')} {mark} {text}\n")
             self.log.flush()

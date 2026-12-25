@@ -5,6 +5,7 @@
 #include <Preferences.h>
 #include "buttons.h"
 #include "feeder.h"
+#include "https.h"
 #include "light.h"
 #include "shell.h"
 #include "tmc2209.h"
@@ -34,6 +35,7 @@ Config config;
 NetConfig net;
 bool newDriver = false;  // струм, напрямок і режим міняємо лише на стоячому моторі
 bool toPage = false;     // сторінці Wi-Fi потрібна свіжа копія налаштувань
+bool tgUnsaved = false;
 bool netUnsaved = false, netToWeb = false, usersUnsaved = false;
 bool unsaved = false;    // у пам'ять пишемо лише коли мотор стоїть, бо запис гальмує кроки
 
@@ -119,6 +121,21 @@ void saveUsers() {
   usersUnsaved = false;
 }
 
+void loadTelegram() {
+  TgConfig c;
+  if (store.getBytesLength("tg") != sizeof c || store.getBytes("tg", &c, sizeof c) != sizeof c || badToken(c.token)) return;
+  tg::Guard g;
+  tg::config = c;
+  tg::info.delivered = c.count();  // колись уже налаштували, майстер не починати знову
+}
+
+void saveTelegram() {
+  TgConfig c;
+  { tg::Guard g; c = tg::config; }
+  store.putBytes("tg", &c, sizeof c);
+  tgUnsaved = false;
+}
+
 void saveNet() {
   store.putBool("wclient", net.client);
   store.putString("wssid", net.ssid);
@@ -156,16 +173,24 @@ struct Hardware {
   void changed() { configChanged(); }
   bool calibrate(char c) { return ::calibrate(c); }
   bool driver(int i) { return applyDriver(i); }
+  void note(Via via, const char* who, const char* what, const char* why) { journal::add(via, who, what, why); }
   WifiInfo wifiInfo() { return {wifiMode, net.ssid, wifiAddress, net.client}; }
   Users users() { web::Guard g; return web::users; }
   const char* editUser(const cli::Request& r, const char* me) {
     Secret s;
     if (r.pass[0]) s = web::makeSecret(r.pass);
-    web::Guard g;
-    const char* why = ::editUser(web::users, r.what, r.user, r.role, s, r.name, me);
-    if (!why) usersUnsaved = true;
-    return why;
+    const char* why;
+    {
+      web::Guard g;
+      why = ::editUser(web::users, r.what, r.user, r.role, s, r.name, me);
+    }
+    if (why) return why;
+    usersUnsaved = true;
+    tg::userEdited(r.what, r.user, r.name);
+    return nullptr;
   }
+  tg::Info tgInfo() { return tg::state(); }
+  const char* telegram(const cli::Request& r) { return tg::run(r.what, r.pass, r.user); }
   void wifi(const cli::Request& r) {
     if (r.what < 2) { web::wanted = r.what; return; }
     if (r.what == 'r') net = NetConfig();
@@ -175,12 +200,15 @@ struct Hardware {
   }
 };
 struct Usb : Hardware {
+  void journal(const char*, const char* what, const char* why) { note(Via::Usb, "", what, why); }
   void write(const char* s) { Serial.write((const uint8_t*)s, strlen(s)); }
   int room() { return Serial.availableForWrite(); }
   bool linked() { return Serial; }
   bool streams() { return true; }
 } usb;
 struct Http : Hardware {
+  Via via = Via::Web;
+  void journal(const char* who, const char* what, const char* why) { note(via, who, what, why); }
   String out;
   bool open = false;  // поза запитом відповідати нікому
   void write(const char* s) { if (open) out += s; }
@@ -248,7 +276,11 @@ void setup() {
   web::net = net;
   loadUsers();
   web::wanted = net.client;  // власну точку доступу вмикає кнопка BOOT
+  tg::begin();  // до сторінки, вона питає його стан
+  tg::request = httpsPost;
+  loadTelegram();
   web::start();
+  tg::start();
   httpShell.setJson();
 
   timer = timerBegin(1000000);
@@ -284,9 +316,9 @@ void loop() {
     bootS = 0;
   }
   switch (bootButton.update(dt, boot, web::wanted, wifiMode == Wifi::Standard)) {
-    case BootButton::Toggle: web::wanted = !web::wanted; break;
-    case BootButton::StandardNet: web::hold = true; break;
-    case BootButton::ResetAdmin: web::resetAdmin = true; break;  // мережа лишається як була
+    case BootButton::Toggle: web::wanted = !web::wanted; journal::add(Via::Button, "BOOT", web::wanted ? "Увімкнути Wi-Fi" : "Вимкнути Wi-Fi"); break;
+    case BootButton::StandardNet: web::hold = true; journal::add(Via::Button, "BOOT", "Увімкнути стандартну мережу"); break;
+    case BootButton::ResetAdmin: web::resetAdmin = true; journal::add(Via::Button, "BOOT", "Повернути пароль admin"); break;  // мережа лишається як була
     default: break;
   }
   if (wifiMode != wifiShown) {
@@ -307,9 +339,17 @@ void loop() {
   shell.tick();
   httpShell.tick();
   if (chord) {
-    if (const char* why = dual.setAutomatic(!dual.automatic(), in)) shell.event("refused", why);
+    bool on = !dual.automatic();
+    const char* why = dual.setAutomatic(on, in);
+    if (why) shell.event("refused", why);
+    journal::add(Via::Button, "A+B", on ? "Увімкнути автоматику" : "Вимкнути автоматику", why);
   }
 
+  static bool pressed[2] = {false, false};
+  for (int i = 0; i < 2; i++) {
+    if (in.button[i] && !pressed[i]) journal::add(Via::Button, i ? "B" : "A", "Натиснуто кнопку каналу");
+    pressed[i] = in.button[i];
+  }
   dual.update(dt, in);
   for (int i = 0; i < 2; i++) {
     Motor& m = motors[i];
@@ -330,6 +370,10 @@ void loop() {
   if (dual.needWrite() && still()) store.putUChar("dual", dual.flash = dual.saved().pack());
   watchDrivers();
 
+  static Watcher watcher;
+  static char alert[sizeof Note::text];
+  if (watcher.update(dt, dual, now.in.common, now.in.filament, alert)) tg::push(alert);
+
   // Обмін зі сторінкою. Швидкості діють одразу, струм, напрямок і режим після зупинки мотора.
   bool fresh = false, request = false;
   static char line[sizeof web::line];
@@ -344,10 +388,14 @@ void loop() {
     else if (netToWeb) { web::net = net; web::reload = true; netToWeb = false; }
     wifiMode = web::mode;
     strcpy(wifiAddress, web::address);
-    if (web::job == web::Job::Waiting) { strcpy(line, web::line); httpShell.role = web::lineRole; strcpy(httpShell.who, web::lineUser); web::job = web::Job::Running; request = true; }
+    if (web::job == web::Job::Waiting) { strcpy(line, web::line); httpShell.role = web::lineRole; strcpy(httpShell.who, web::lineUser); http.via = web::lineVia; web::job = web::Job::Running; request = true; }
     xSemaphoreGive(web::lock);
   }
   if (fresh) { dual.configure(config.feed, config.pathMm); newDriver = unsaved = true; }
+  if (xSemaphoreTake(tg::lock, 0)) {
+    if (tg::dirty) { tg::dirty = false; tgUnsaved = true; }
+    xSemaphoreGive(tg::lock);
+  }
   if (request) {
     http.out = "";
     http.open = true;
@@ -363,6 +411,7 @@ void loop() {
   if (unsaved && still()) saveAll();
   if (netUnsaved && still()) saveNet();
   if (usersUnsaved && still()) saveUsers();
+  if (tgUnsaved && still()) saveTelegram();
 
   static Color shown = {1, 2, 3};  // неможливий колір, щоб перший раз записати
   Color c = light(showOf(dual, now.in.common, now.in.filament, dual.ready), bootButton.hint, millis(), config.brightness / 100);

@@ -6,11 +6,14 @@
 #include <SHA2Builder.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include "cli.h"
 #include "config.h"
 #include "dual.h"
 #include "font.h"
+#include "journal.h"
 #include "net.h"
 #include "page.h"
+#include "telegram.h"
 #include "users.h"
 
 struct Live {
@@ -39,6 +42,7 @@ enum class Job : uint8_t { None, Waiting, Running, Done } job = Job::None;
 char line[160];
 Role lineRole = Role::None;
 char lineUser[17] = "";
+Via lineVia = Via::Web;
 String answer;
 Wifi mode = Wifi::Off;
 char address[16] = "";
@@ -122,10 +126,20 @@ bool matches(const char* pass, const Secret& known) {
 }
 
 const char* edit(char what, const char* name, Role role, const Secret& s, const char* to, const char* me) {
-  Guard g;
-  const char* error = editUser(users, what, name, role, s, to, me);
-  if (!error) usersChanged = true;
+  const char* error;
+  {
+    Guard g;
+    error = editUser(users, what, name, role, s, to, me);
+    if (!error) usersChanged = true;
+  }
+  if (!error) tg::userEdited(what, name, to);
   return error;
+}
+
+Role roleFor(const char* login) {
+  Guard g;
+  User* u = users.find(login);
+  return u && u->on ? u->role : Role::None;
 }
 
 String cookie() {
@@ -172,6 +186,7 @@ void login() {
   if (pass.length() > 63 || !matches(pass.c_str(), u.secret) || u.role == Role::None || !u.on) {
     failures++;
     failedAt = millis();
+    journal::add(Via::Web, badName(name.c_str()) ? "?" : name.c_str(), "Вхід на сторінку", "неправильне ім'я або пароль");
     return refuse(401, "Не вдалося увійти", "Неправильне ім'я або пароль.", "/login");
   }
   failures = 0;
@@ -181,6 +196,7 @@ void login() {
   esp_fill_random(r, sizeof r);
   for (int i = 0; i < 16; i++) snprintf(token + 2 * i, 3, "%02x", r[i]);
   sessions.open(token, u, millis());
+  journal::add(Via::Web, u.name, "Вхід на сторінку");
   server.sendHeader("Set-Cookie", String("sid=") + token + "; HttpOnly; SameSite=Strict; Path=/");
   redirect("/");
 }
@@ -205,14 +221,49 @@ void home() {
   send(200, h + HOME_SCRIPT, u.role, "/");
 }
 
+// Майстер: на сторінці розгорнуто лише поточний крок, зроблені позначено, наступні видно назвами.
+struct TgStep { int now; tg::Info i; bool home; };
+TgStep telegramStep() {
+  TgStep s{0, tg::state(), false};
+  { Guard g; s.home = mode == Wifi::Client; }
+  s.now = !s.home ? 1 : s.i.bot != tg::Bot::Ok ? 2 : !s.i.chats ? 3 : !s.i.delivered ? 4 : 5;
+  return s;
+}
+// Коли цей рядок змінився, сторінка оновлює себе.
+String telegramMark(const TgStep& s) {
+  char b[32];
+  snprintf(b, sizeof b, "%d-%d-%d-%d-%d-%lx", s.now, (int)s.i.bot, s.i.chats, s.i.waiting, s.i.code[0] != 0, (unsigned long)(uintptr_t)s.i.error & 0xffff);
+  return b;
+}
+// Посилання й код для того, хто дивиться на сторінку. Чужий код не показуємо.
+String invite(const tg::Info& i, const char* login, const char* back = "telegram") {
+  if (!i.code[0] || strcmp(i.login, login))
+    return String("<form method=post action=/telegram/me><input type=hidden name=back value=") + back + "><button class=main name=do value=link>Під'єднати мій Telegram</button></form>";
+  return String("<p>Натисніть кнопку. Відкриється ваш бот, там натисніть <b>Start</b> (або «Почати»).</p><p><a class='button main' target=_blank rel=noreferrer href=\"https://t.me/") + i.name + "?start=" + i.code +
+         "\">Відкрити бота</a></p><p>Telegram на іншому пристрої? Знайдіть там <b>@" + i.name + "</b> і надішліть йому код <b>" + i.code +
+         "</b></p><p class=soft>Код діє 15 хвилин і лише раз. Нікому його не передавайте: він дає ваші права.</p><p class=note>Чекаю на вас у Telegram...</p>";
+}
+
 void passwordPage() {
   User u;
   if (!allowed(Role::Viewer, &u)) return;
+  TgStep s = telegramStep();
+  String telegram = "";
+  if (s.i.bot == tg::Bot::Ok) {
+    bool mine = false;
+    { tg::Guard g; for (const TgLink& l : tg::config.link) mine |= l.user && !strcmp(l.login, u.name); }
+    telegram = SCRIPT;
+    telegram += "<h2>Мій Telegram</h2>";
+    if (mine) telegram += String("<p>Під'єднано до @") + s.i.name + ". Туди приходять сповіщення, " + (u.role >= Role::Operator ? "а бот слухається /status, /pause і /resume" : "а бот відповідає на /status") +
+                          ".</p><form method=post action=/telegram/me><button name=do value=unlink>Від'єднати</button></form>";
+    else telegram += String("<p>Отримуйте сповіщення про котушки й питайте бота, що відбувається.</p>") + invite(s.i, u.name, "me");
+    telegram += "<script>const mark='" + telegramMark(s) + TG_SCRIPT;
+  }
   send(200, String("<h1>") + u.name + "</h1><p>Роль: " + ROLE_NAMES[(int)u.role] + "</p><form method=post action=/logout><button>Вийти</button></form>"
             "<h2>Змінити пароль</h2><form method=post action=/password>"
             "<label class=field>Старий пароль<input name=old type=password autocomplete=current-password required></label>"
             "<label class=field>Новий пароль<small>Від 4 символів. Після зміни треба увійти знову.</small><input name=pass type=password minlength=4 maxlength=63 autocomplete=new-password required></label>"
-            "<button class=main>Змінити пароль</button></form>", u.role, "/password");
+            "<button class=main>Змінити пароль</button></form>" + telegram, u.role, "/password");
 }
 
 void passwordSave() {
@@ -221,6 +272,7 @@ void passwordSave() {
   String old = server.arg("old"), pass = server.arg("pass");
   const char* error = matches(old.c_str(), u.secret) ? badPassword(pass.c_str()) : "старий пароль неправильний";
   if (!error) error = edit('p', u.name, u.role, makeSecret(pass.c_str()), "", u.name);
+  journal::add(Via::Web, u.name, "Змінити свій пароль", error);
   if (error) return refuse(400, "Пароль не змінено", String("Причина: ") + error + ".", "/password");
   redirect("/login");
 }
@@ -269,6 +321,11 @@ void usersSave() {
   char op = what == "add" ? 'a' : what == "pass" ? 'p' : what == "role" ? 'l' : what == "del" ? 'd' : what == "name" ? 'n' : what == "on" ? '1' : what == "off" ? '0' : 0;
   const char* error = withPass ? badPassword(pass.c_str()) : nullptr;
   if (!error) error = edit(op, name.c_str(), role, withPass ? makeSecret(pass.c_str()) : Secret(), server.arg("to").c_str(), me.name);
+  char text[120];
+  if (op && !badName(name.c_str())) {
+    cli::userText(text, sizeof text, op, name.c_str(), role, badName(server.arg("to").c_str()) ? "?" : server.arg("to").c_str());
+    journal::add(Via::Web, me.name, text, error);
+  }
   if (error) return refuse(400, "Не збережено", String("Причина: ") + error + ".", "/users");
   redirect("/users?ok=1");
 }
@@ -309,7 +366,7 @@ void settings() {
   { Guard g; c = config; }
   String h = SCRIPT;
   h += "<h1>Налаштування</h1>" + saved("Збережено");
-  if (u.role >= Role::Admin) h += "<div class=row><a class=button href=/wifi>Мережа Wi-Fi</a><a class=button href=/users>Користувачі</a></div>";
+  if (u.role >= Role::Admin) h += "<div class=row><a class=button href=/wifi>Мережа Wi-Fi</a><a class=button href=/telegram>Сповіщення в Telegram</a><a class=button href=/users>Користувачі</a><a class=button href=/log>Журнал дій</a></div>";
   h += "<h2>Подача</h2><form method=post action=/save>";
   fields(h, EVERYDAY, c);
   h += "<details><summary>Технічні параметри<span>мотор, швидкості, сигнал принтеру</span></summary>";
@@ -339,13 +396,21 @@ void font(const uint8_t* d, size_t n) {
 }
 
 void save() {
-  if (!allowed(Role::Expert)) return;
+  User u;
+  if (!allowed(Role::Expert, &u)) return;
+  char text[200] = "";
+  int n = 0;
   {
     Guard g;
-    for (const Field& f : FIELDS)
-      if (server.hasArg(f.key)) setField(config, f, server.arg(f.key).c_str());
+    for (const Field& f : FIELDS) {
+      if (!server.hasArg(f.key)) continue;
+      float was = f.at(config);
+      setField(config, f, server.arg(f.key).c_str());
+      if (f.at(config) != was && n < (int)sizeof text - 40) n += snprintf(text + n, sizeof text - n, "%s%s: %g замість %g", n ? ", " : "Параметри: ", f.key, f.at(config), was);
+    }
     changed = true;
   }
+  if (n) journal::add(Via::Web, u.name, text);
   redirect("/settings?ok=1");
 }
 
@@ -367,7 +432,8 @@ void wifiPage() {
 }
 
 void wifiSave() {
-  if (!allowed(Role::Admin)) return;
+  User u;
+  if (!allowed(Role::Admin, &u)) return;
   NetConfig n;
   { Guard g; n = net; }
   bool client = server.arg("mode") == "client";
@@ -380,36 +446,170 @@ void wifiSave() {
   if (!error) error = setNet(n, client, ssid.c_str(), pass.c_str());
   if (error) return refuse(400, "Не збережено", String("Причина: ") + error + ".", "/wifi");
   send(200, client ? "<h1>Під'єднуюсь до вашої мережі</h1><p>Перейдіть телефоном у ту саму мережу й відкрийте <a href=http://podavach.local>podavach.local</a>. Якщо за хвилину не відкрилось, шукайте мережу Podavach.</p>"
+                     "<p>Налаштовуєте Telegram? Увійдіть там ще раз і відкрийте Налаштування, Сповіщення в Telegram.</p>"
                    : "<h1>Мережу змінено</h1><p>Під'єднайтеся до мережі з новою назвою й відкрийте <a href=http://192.168.4.1>192.168.4.1</a>.</p>");
+  char text[80];
+  snprintf(text, sizeof text, "Wi-Fi: %s %s", client ? "домашня мережа" : "власна мережа", n.ssid);
+  journal::add(Via::Web, u.name, text);
   Guard g;
   net = n;
   netChanged = reload = true;
+}
+
+void telegramState() {
+  if (allowed(Role::Viewer)) { server.sendHeader("Cache-Control", "no-store"); server.send(200, "text/plain", telegramMark(telegramStep())); }
+}
+
+void telegramPage() {
+  User u;
+  if (!allowed(Role::Admin, &u)) return;
+  TgStep s = telegramStep();
+  NetConfig n;
+  { Guard g; n = net; }
+  String error = s.i.error[0] ? String("<p class='note bad'>Не вийшло: ") + s.i.error + ".</p>" : String("");
+  const char chats[] = {char('0' + s.i.chats), 0};
+  auto open = [&](int k, const char* title, const String& done) {
+    String h = String("<li") + (s.now == k ? " class=here aria-current=step" : s.now > k ? " class=done" : "") + "><h2>" + title + "</h2>";
+    if (s.now > k) h += "<p class=soft>" + done + "</p>";
+    return h;
+  };
+  String h = SCRIPT;
+  h += "<h1>Сповіщення в Telegram</h1>";
+  h += s.now == 5 ? TG_READY : TG_INTRO;
+  if (s.now == 5) h += error;
+  h += "<ol class=wizard>" + open(1, "Домашня мережа Wi-Fi", "Подавач у мережі " + escape(n.ssid) + ", інтернет для Telegram є звідки взяти.");
+  if (s.now == 1) h += TG_WIFI;
+  h += "</li>" + open(2, "Свій бот", String("Бот @") + s.i.name + " відповідає.");
+  if (s.now == 2) {
+    if (s.i.bot == tg::Bot::Checking) h += error.length() ? error : String("<p class=note>Перевіряю токен...</p>");
+    else {
+      if (s.i.bot == tg::Bot::BadToken) h += error;
+      uint8_t r[2];
+      esp_fill_random(r, sizeof r);
+      char name[24];
+      snprintf(name, sizeof name, "podavach_%02x%02x_bot", r[0], r[1]);
+      h += TG_BOT_A;
+      h += name;
+      h += TG_BOT_B;
+    }
+  }
+  h += "</li>" + open(3, "Ваш Telegram", String("Під'єднано людей: ") + chats + ".");
+  if (s.now == 3) {
+    h += error;
+    h += invite(s.i, u.name);
+  }
+  h += "</li>" + open(4, "Пробне повідомлення", "Надіслано.");
+  if (s.now == 4) {
+    h += error;
+    h += s.i.waiting ? "<p class=note>Надсилаю...</p>" : "<p>Перевіримо, чи все доходить.</p><form method=post action=/telegram><button class=main name=do value=test>Надіслати пробне</button></form>";
+  }
+  h += "</li></ol>";
+  if (s.i.chats) {
+    TgConfig c;
+    { tg::Guard g; c = tg::config; }
+    h += TG_PEOPLE;
+    for (const TgLink& l : c.link) {
+      if (!l.user) continue;
+      Role r = roleFor(l.login);
+      h += String("<form method=post action=/telegram class=person><span><b>") + l.login + "</b> " + (r == Role::None ? "вимкнений" : ROLE_NAMES[(int)r]) + (l.chat != l.user ? ", сповіщення в групу" : "") +
+           "</span><input type=hidden name=who value=" + l.login + "><button name=do value=unlink>Від'єднати</button></form>";
+    }
+  }
+  if (s.i.bot != tg::Bot::None) {
+    h += "<h2>Керування</h2><form method=post action=/telegram class=row>";
+    if (s.now == 5) h += "<button name=do value=test>Надіслати пробне ще раз</button>";
+    h += "<button class=bad name=do value=off onclick=\"return confirm('Забути бота й усі чати?')\">Вимкнути й почати спочатку</button></form>";
+  }
+  send(200, h + "<script>const mark='" + telegramMark(s) + TG_SCRIPT, u.role, "/settings");
+}
+
+// Кожен під'єднує собі Telegram сам, бо права там такі самі, як у нього на сторінці.
+void telegramMe() {
+  User u;
+  if (!allowed(Role::Viewer, &u)) return;
+  if (server.arg("do") == "unlink") { tg::unlink(u.name); journal::add(Via::Web, u.name, "Від'єднати свій Telegram"); }
+  else if (const char* error = tg::link(u.name)) return refuse(400, "Не вийшло", String("Причина: ") + error + ".", "/password");
+  redirect(server.arg("back") == "telegram" ? "/telegram" : "/password");
+}
+
+void logPage() {
+  User u;
+  if (!allowed(Role::Admin, &u)) return;
+  String h = "<h1>Журнал дій</h1><p class=soft>Останні 40 записів, найновіші зверху. Після вимкнення живлення журнал починається знову.</p><ul class=log>";
+  long now = time(nullptr);
+  journal::Entry e;
+  for (int k = 0; journal::get(k, e); k++) {
+    unsigned long ago = (millis() - e.ms) / 1000;
+    char t[80];
+    if (now > 1700000000) snprintf(t, sizeof t, "<time data-t=%ld></time>", now - (long)ago);
+    else snprintf(t, sizeof t, "<time>%lu хв тому</time>", ago / 60);  // без інтернету плата не знає, котра година
+    h += String("<li>") + t + "<b>" + escape(e.who) + (e.who[0] ? ", " : "") + name(e.via) + "</b><span>" + escape(e.what);
+    if (e.times > 1) { snprintf(t, sizeof t, " (разів: %u)", e.times); h += t; }
+    h += "</span></li>";
+  }
+  send(200, h + "</ul>" + LOG_SCRIPT, u.role, "/settings");
+}
+
+void telegramSave() {
+  User u;
+  if (!allowed(Role::Admin, &u)) return;
+  String what = server.arg("do"), token = server.arg("token");
+  token.trim();
+  const char* error = nullptr;
+  if (what == "token") error = tg::setToken(token.c_str(), u.name);
+  else if (what == "unlink") tg::unlink(server.arg("who").c_str());
+  else if (what == "test") error = tg::test();
+  else if (what == "off") tg::off();
+  String text = what == "token" ? "Telegram: новий бот" : what == "test" ? "Telegram: пробне повідомлення" : what == "off" ? "Telegram: вимкнути бота" : "";
+  if (what == "unlink" && !badName(server.arg("who").c_str())) text = "Від'єднати Telegram користувача " + server.arg("who");
+  if (text.length()) journal::add(Via::Web, u.name, text.c_str(), error);
+  if (error) return refuse(400, "Не вийшло", String("Причина: ") + error + ".", "/telegram");
+  redirect("/telegram");
+}
+
+// Передає команду головному циклу й чекає на відповідь. Для сторінки й Telegram, вони в різних задачах.
+bool execute(const char* text, Role role, const char* user, String& reply, Via via) {
+  {
+    Guard g;
+    if (job != Job::None) return false;
+    strlcpy(line, text, sizeof line);
+    strlcpy(lineUser, user, sizeof lineUser);
+    lineVia = via;
+    lineRole = role;  // чи вистачає ролі, вирішує shell.h окремо для кожної команди
+    job = Job::Waiting;
+  }
+  for (uint32_t from = millis();;) {
+    vTaskDelay(1);
+    Guard g;
+    if (job == Job::Done) { job = Job::None; reply = answer; return true; }
+    // Уже розпочату команду дочекаємось, а нерозпочату скасовуємо, щоб вона не спрацювала пізніше.
+    if (job == Job::Waiting && millis() - from > 1000) { job = Job::None; return false; }
+  }
+}
+
+// Відповідь бота на /status.
+String describe() {
+  static const char* const LAMP[] = {"Чекає, поки принтер тягне нитку.", "Подає нитку.", "Замінює котушку.", "Потрібна нова котушка: нитка закінчилась.", "Ручний режим, мотори стоять.",
+                                     "Принтер тягне нитку, а автоматику вимкнено.", "Потрібна увага: затор, каретка або драйвер. Подробиці на сторінці подавача."};
+  Live l;
+  { Guard g; l = live; }
+  char b[500];
+  int n = snprintf(b, sizeof b, "%s\nАвтоматика: %s", LAMP[l.lamp], l.automatic ? "увімкнена" : l.waiting ? "чекає на мотори" : "вимкнена");
+  for (int i = 0; i < 2; i++)
+    n += snprintf(b + n, sizeof b - n, "\nКотушка %c%s: %s, подано %.1f м", 'A' + i, l.active == i ? " (головна)" : "", l.in.filament[i] ? "нитка є" : "нитки немає", l.in.fed[i] / 1000);
+  return b;
 }
 
 // Команда в тілі запиту, відповідь така сама, як через USB у режимі json.
 void runLine() {
   User u;
   if (!allowed(Role::Viewer, &u)) return;
-  String body = server.arg("plain");
+  String body = server.arg("plain"), reply;
   body.trim();
   if (!body.length() || body.length() >= sizeof line || !printable(body.c_str())) return server.send(400);
-  {
-    Guard g;
-    if (job != Job::None) return server.send(503);
-    strcpy(line, body.c_str());
-    strcpy(lineUser, u.name);
-    lineRole = u.role;  // чи вистачає ролі, вирішує shell.h окремо для кожної команди
-    job = Job::Waiting;
-  }
-  for (uint32_t from = millis();;) {
-    vTaskDelay(1);
-    Guard g;
-    if (job == Job::Done) { job = Job::None; break; }
-    // Уже розпочату команду дочекаємось, а нерозпочату скасовуємо, щоб вона не спрацювала пізніше.
-    if (job == Job::Waiting && millis() - from > 1000) { job = Job::None; return server.send(503); }
-  }
+  if (!execute(body.c_str(), u.role, u.name, reply, Via::Web)) return server.send(503);
   server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/x-ndjson; charset=utf-8", answer);
+  server.send(200, "application/x-ndjson; charset=utf-8", reply);
 }
 
 void radio(const NetConfig& n) {
@@ -477,6 +677,10 @@ void task(void*) {
 
 void begin() {
   lock = xSemaphoreCreateMutex();
+  journal::begin();
+  tg::roleFor = roleFor;
+  tg::execute = [](const char* text, Role role, const char* user, String& reply) { return execute(text, role, user, reply, Via::Telegram); };
+  tg::describe = describe;
   static const char* headers[] = {"Origin", "Cookie"};
   server.collectHeaders(headers, 2);
   server.on("/", HTTP_GET, home);
@@ -494,6 +698,11 @@ void begin() {
   server.on("/users", HTTP_POST, usersSave);
   server.on("/wifi", HTTP_GET, wifiPage);
   server.on("/wifi", HTTP_POST, wifiSave);
+  server.on("/telegram", HTTP_GET, telegramPage);
+  server.on("/telegram", HTTP_POST, telegramSave);
+  server.on("/log", HTTP_GET, logPage);
+  server.on("/telegram/me", HTTP_POST, telegramMe);
+  server.on("/telegram/state", HTTP_GET, telegramState);
   server.on("/cli", HTTP_POST, runLine);
 }
 void start() { xTaskCreatePinnedToCore(task, "web", 10240, nullptr, 1, nullptr, 0); }

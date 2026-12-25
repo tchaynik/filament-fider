@@ -90,6 +90,7 @@ class Shell {
   uint32_t period_ = 0, sent_ = 0, heard_ = 0;
   long id_ = -1;
   const char* cmd_ = "";
+  const char* error_ = nullptr;  // чим закінчилась остання команда
   char word_[12] = "";
 
   void out(const char* f, ...) __attribute__((format(printf, 2, 3))) {
@@ -109,6 +110,7 @@ class Shell {
     out("\"cmd\":\"%s\",", cmd_);
   }
   void reply(const char* error = nullptr) {
+    error_ = error;
     open();
     if (json_) error ? out("\"ok\":false,\"error\":\"%s\"}\n", error) : out("\"ok\":true}\n");
     else error ? out("ERR: %s\n", error) : out("OK\n");
@@ -212,6 +214,14 @@ class Shell {
     cli::Request r = cli::parse(line);
     if (sscanf(line, " %*1[abAB]%*1[ \t] %11[a-zA-Z01]", word_) != 1 && sscanf(line, " %11[a-zA-Z01]", word_) != 1) strcpy(word_, "?");
     cmd_ = word_;
+    if (r.op == cli::Op::Telegram && !r.user[0]) strcpy(r.user, *who ? who : "admin");
+    error_ = nullptr;
+    execute(r);
+    char text[160];
+    if (cli::actionText(r, text, sizeof text)) b_.journal(who, text, error_);
+  }
+
+  void execute(const cli::Request& r) {
     using cli::Op;
     if (role < cli::need(r.op)) return reply("для вашої ролі ця команда закрита");
     switch (r.op) {
@@ -302,6 +312,19 @@ class Shell {
           if (json_) out("%s\"%s\":{\"role\":\"%s\",\"on\":%d}", first ? "" : ",", x.name, ROLE_KEYS[(int)x.role], x.on);
           else out("%-16s %-8s %s\n", x.name, ROLE_KEYS[(int)x.role], x.on ? "" : "вимкнений");
           first = false;
+        }
+        return endData();
+      }
+      case Op::Telegram: {
+        const char* why = r.what == 'i' ? nullptr : b_.telegram(r);
+        if (why || (r.what != 'i' && r.what != 'l')) return reply(why);
+        auto i = b_.tgInfo();
+        static const char* const BOT[] = {"none", "checking", "ok", "bad_token"};
+        beginData();
+        if (json_) out("\"bot\":\"%s\",\"name\":\"%s\",\"code\":\"%s\",\"chats\":%d,\"waiting\":%d,\"online\":%d,\"error\":\"%s\"", BOT[(int)i.bot], i.name, i.code, i.chats, i.waiting, i.online, i.error);
+        else {
+          out("Бот: %s %s, людей %d, не надіслано %d, %s%s%s\n", BOT[(int)i.bot], i.name, i.chats, i.waiting, i.online ? "мережа є" : "мережі немає", *i.error ? ", помилка: " : "", i.error);
+          if (*i.code && *i.name) out("Під'єднати Telegram: https://t.me/%s?start=%s або надішліть боту %s\n", i.name, i.code, i.code);
         }
         return endData();
       }
