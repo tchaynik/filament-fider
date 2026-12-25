@@ -4,7 +4,7 @@ part "Кабель Type-C" {
   material "ABS"
   color "#3b3e42"
   bought
-  frame face = place(origin: [0, -13.2 mm, 71.6 mm], z: [0, -1, 0], x: [1, 0, 0])
+  frame face = place(origin: [0, -13.4 mm, 71.6 mm], z: [0, -1, 0], x: [1, 0, 0])
   sketch plan on face { p = rect(12.35 mm, 6.5 mm, corner: 1.5 mm) }
   body = extrude(plan, 20 mm)
   frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
