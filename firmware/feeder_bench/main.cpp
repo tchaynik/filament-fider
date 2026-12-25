@@ -335,7 +335,8 @@ void loop() {
   static char line[sizeof web::line];
   if (xSemaphoreTake(web::lock, 0)) {
     web::live = {{dual.ch[0].state, dual.ch[1].state}, dual.automatic() ? dual.swap.state : Swap::Run, now.in, {dual.speed[0], dual.speed[1]},
-                 {dual.ready[0], dual.ready[1]}, dual.automatic(), dual.forgotten(), dual.signal, hall, dual.waiting(), dual.now.active};
+                 {dual.ready[0], dual.ready[1]}, dual.automatic(), dual.forgotten(), dual.signal, hall, dual.waiting(), dual.now.active,
+                 (int8_t)dual.owner(), (uint8_t)showOf(dual, now.in.common, now.in.filament, dual.ready)};
     if (web::changed) { config = web::config; web::changed = false; fresh = true; }
     else if (toPage) { web::config = config; toPage = false; }
     if (web::usersChanged) { web::usersChanged = false; usersUnsaved = true; }

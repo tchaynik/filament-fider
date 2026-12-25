@@ -8,7 +8,9 @@
 #include <WiFi.h>
 #include "config.h"
 #include "dual.h"
+#include "font.h"
 #include "net.h"
+#include "page.h"
 #include "users.h"
 
 struct Live {
@@ -18,7 +20,8 @@ struct Live {
   float speed[2] = {0, 0};
   bool driver[2] = {false, false};
   bool automatic = false, forgotten = false, signal = false, hall = false, waiting = false;
-  int8_t active = -1;
+  int8_t active = -1, owner = -1;  // головний канал; чия нитка на датчику C
+  uint8_t lamp = 0;                 // Show: сторінка показує те саме, що індикатор
 };
 
 namespace web {
@@ -53,28 +56,27 @@ struct Guard {
   ~Guard() { xSemaphoreGive(lock); }
 };
 
-const char HEAD[] = R"HTML(<!doctype html><html lang=uk><meta charset=utf-8>
-<meta name=viewport content="width=device-width,initial-scale=1"><title>Подавач</title>
-<style>body{font:17px system-ui;max-width:30em;margin:auto;padding:16px;background:#f4f3ee;color:#222}
-label{display:block;margin:12px 0}input,select{width:100%;box-sizing:border-box;font:inherit;padding:8px}
-button{font:inherit;padding:10px 14px;margin:4px 4px 4px 0}pre{background:#fff;padding:12px;white-space:pre-wrap}</style>
-)HTML";
-// Кнопки надсилають ті самі команди, що й USB. Права перевіряє плата, а не сторінка.
-const char SCRIPT[] = R"HTML(<p id=e></p><script>
-function c(x){fetch('/cli',{method:'POST',body:x}).then(r=>r.ok?r.text():'{"error":"Немає доступу, увійдіть знову"}')
-.then(t=>e.textContent=JSON.parse(t.split('\n')[0]).error||'Виконано').catch(()=>e.textContent='Немає зв\'язку')}
-</script>)HTML";
-const char POLL[] = R"HTML(<script>setInterval(()=>fetch('/state').then(r=>{if(r.status==401)location='/login';return r.text()})
-.then(t=>s.textContent=t).catch(()=>s.textContent='Немає зв\'язку'),700)</script></html>)HTML";
-const char SETTINGS[] = R"HTML(<p><a href=/>Назад</a></p><h2>Калібрування каретки</h2>
-<button onclick="c('cal zero')">Магніт знято</button><button onclick="c('cal rear')">Каретка позаду</button><button onclick="c('cal front')">Каретка попереду</button>)HTML";
-const char LOGIN[] = R"HTML(<h1>Подавач</h1><form method=post action=/login><label>Ім'я<input name=name autocapitalize=none autocomplete=username></label>
-<label>Пароль<input name=pass type=password autocomplete=current-password></label><button>Увійти</button></form></html>)HTML";
-
-void send(int code, const String& body) {
+// Оболонка сторінки: меню за роллю і вміст. path: де ми зараз, щоб позначити в меню.
+void send(int code, const String& body, Role role = Role::None, const char* path = "") {
+  static const struct { const char *path, *name; Role need; } MENU[] = {
+      {"/", "Подача", Role::Viewer}, {"/settings", "Налаштування", Role::Expert}, {"/password", "Профіль", Role::Viewer}};
+  String h = HEAD;
+  if (role != Role::None) {
+    h += "<header>";
+    for (auto& m : MENU) if (role >= m.need) h += String("<a href=") + m.path + (strcmp(m.path, path) ? ">" : " aria-current=page>") + m.name + "</a>";
+    h += "</header>";
+  }
+  h += "<main>";
+  h += body;
   server.sendHeader("Cache-Control", "no-store");
-  server.send(code, "text/html; charset=utf-8", String(HEAD) + body);
+  server.send(code, "text/html; charset=utf-8", h + "</main></html>");
 }
+
+// Відмова: що сталося і куди повернутись.
+void refuse(int code, const char* what, const String& why, const char* back) {
+  send(code, String("<h1>") + what + "</h1><p>" + why + "</p><div class=row><a class=button href=" + back + ">Повернутися</a></div>");
+}
+String saved(const char* text) { return server.hasArg("ok") ? String("<p class=note>") + text + "</p>" : String(""); }
 
 String escape(const char* s) {
   String r;
@@ -91,7 +93,7 @@ String escape(const char* s) {
 bool foreign() {
   String o = server.header("Origin");
   if (!o.length() || o == "http://" + server.hostHeader()) return false;
-  send(403, "Запит з іншої сторінки");
+  refuse(403, "Запит відхилено", "Він прийшов з іншої сторінки.", "/");
   return true;
 }
 
@@ -152,9 +154,9 @@ bool allowed(Role need, User* who = nullptr) {
   if (who) *who = u;
   if (u.role != Role::None) lastSeen = millis();
   if (u.role >= need) return true;
-  if (u.role != Role::None) send(403, "Для вашої ролі це закрито. <a href=/>Назад</a>");
+  if (u.role != Role::None) refuse(403, "Немає доступу", "Для вашої ролі це закрито. Права змінює адміністратор.", "/");
   else if (server.method() == HTTP_GET && server.uri() != "/state") redirect("/login");
-  else send(401, "Потрібно <a href=/login>увійти</a>");
+  else refuse(401, "Потрібен вхід", "Увійдіть ще раз.", "/login");
   return false;
 }
 
@@ -163,14 +165,14 @@ void loginPage() { lastSeen = millis(); send(200, LOGIN); }
 void login() {
   if (foreign()) return;
   // Після п'яти помилок поспіль одна спроба на 5 секунд, щоб пароль не підібрали перебором.
-  if (failures >= 5 && millis() - failedAt < 5000) return send(429, "Забагато спроб, зачекайте 5 секунд. <a href=/login>Назад</a>");
+  if (failures >= 5 && millis() - failedAt < 5000) return refuse(429, "Забагато спроб", "Зачекайте 5 секунд і спробуйте знову.", "/login");
   String name = server.arg("name"), pass = server.arg("pass");
   User u;
   { Guard g; if (User* f = users.find(name.c_str())) u = *f; }
   if (pass.length() > 63 || !matches(pass.c_str(), u.secret) || u.role == Role::None || !u.on) {
     failures++;
     failedAt = millis();
-    return send(401, "Неправильне ім'я або пароль. <a href=/login>Назад</a>");
+    return refuse(401, "Не вдалося увійти", "Неправильне ім'я або пароль.", "/login");
   }
   failures = 0;
   lastSeen = millis();
@@ -192,20 +194,25 @@ void logout() {
 void home() {
   User u;
   if (!allowed(Role::Viewer, &u)) return;
-  String h = "<h1>Подавач</h1><pre id=s>...</pre>";
-  if (u.role >= Role::Operator)
-    h += "<button onclick=\"c('stop')\">Зупинити</button><button onclick=\"c('auto on')\">Автоматика</button><button onclick=\"c('auto off')\">Ручний режим</button><button onclick=\"c('a jog')\">Протягнути A</button><button onclick=\"c('b jog')\">Протягнути B</button>";
-  if (u.role >= Role::Expert) h += "<p><a href=/settings>Налаштування подачі</a></p>";
-  if (u.role >= Role::Admin) h += "<p><a href=/wifi>Wi-Fi</a></p><p><a href=/users>Користувачі</a></p>";
-  h += "<p><a href=/password>Змінити свій пароль</a></p><form method=post action=/logout><button>Вийти: ";
-  send(200, h + u.name + "</button></form>" + SCRIPT + POLL);
+  bool can = u.role >= Role::Operator;
+  String h = SCRIPT;
+  h += HOME_TOP;
+  if (can) h += HOME_BUTTONS;
+  h += HOME_WAY;
+  if (can) h += HOME_JOG_A;
+  h += HOME_MID;
+  if (can) h += HOME_JOG_B;
+  send(200, h + HOME_SCRIPT, u.role, "/");
 }
 
 void passwordPage() {
-  if (!allowed(Role::Viewer)) return;
-  send(200, "<p><a href=/>Назад</a></p><h2>Свій пароль</h2><form method=post action=/password>"
-            "<label>Старий<input name=old type=password autocomplete=current-password></label>"
-            "<label>Новий<input name=pass type=password minlength=4 maxlength=63 autocomplete=new-password></label><button>Змінити</button></form></html>");
+  User u;
+  if (!allowed(Role::Viewer, &u)) return;
+  send(200, String("<h1>") + u.name + "</h1><p>Роль: " + ROLE_NAMES[(int)u.role] + "</p><form method=post action=/logout><button>Вийти</button></form>"
+            "<h2>Змінити пароль</h2><form method=post action=/password>"
+            "<label class=field>Старий пароль<input name=old type=password autocomplete=current-password required></label>"
+            "<label class=field>Новий пароль<small>Від 4 символів. Після зміни треба увійти знову.</small><input name=pass type=password minlength=4 maxlength=63 autocomplete=new-password required></label>"
+            "<button class=main>Змінити пароль</button></form>", u.role, "/password");
 }
 
 void passwordSave() {
@@ -214,7 +221,7 @@ void passwordSave() {
   String old = server.arg("old"), pass = server.arg("pass");
   const char* error = matches(old.c_str(), u.secret) ? badPassword(pass.c_str()) : "старий пароль неправильний";
   if (!error) error = edit('p', u.name, u.role, makeSecret(pass.c_str()), "", u.name);
-  if (error) return send(400, String("Не змінено: ") + error + ". <a href=/password>Назад</a>");
+  if (error) return refuse(400, "Пароль не змінено", String("Причина: ") + error + ".", "/password");
   redirect("/login");
 }
 
@@ -232,22 +239,25 @@ void usersPage() {
   if (!allowed(Role::Admin, &me)) return;
   Users all;
   { Guard g; all = users; }
-  String h = "<p><a href=/>Назад</a></p><h2>Користувачі</h2>";
+  String h = String("<h1>Користувачі</h1>") + saved("Збережено");
   for (const User& u : all.list) {
     if (u.role == Role::None) continue;
-    h += String("<form method=post action=/users><h3>") + u.name + (u.on ? "" : " (вимкнений)") + "</h3><input type=hidden name=name value=" + u.name + ">";
+    h += String("<details><summary>") + u.name + "<span>" + ROLE_NAMES[(int)u.role] + (u.on ? "" : ", вимкнений") + "</span></summary>";
+    String form = String("<form method=post action=/users><input type=hidden name=name value=") + u.name + ">";
     if (&u != &all.list[0] && strcmp(u.name, me.name)) {  // собі й основному admin лише пароль, це перевіряє і users.h
-      h += roles(u.role) + "<button name=do value=role>Змінити роль</button><button name=do value=";
-      h += u.on ? "off>Вимкнути</button>" : "on>Увімкнути</button>";
-      h += "<button name=do value=del>Видалити</button><input name=to maxlength=16 placeholder=\"Нове ім'я\" autocomplete=off>"
-           "<button name=do value=name>Змінити ім'я</button>";
+      h += form + "<label class=field>Роль" + roles(u.role) + "</label><button name=do value=role>Змінити роль</button></form>";
+      h += form + "<label class=field>Нове ім'я<input name=to maxlength=16 autocapitalize=none autocomplete=off required></label><button name=do value=name>Змінити ім'я</button></form>";
     }
-    h += "<input name=pass type=password placeholder=\"Новий пароль\" autocomplete=new-password><button name=do value=pass>Змінити пароль</button></form>";
+    h += form + "<label class=field>Новий пароль<input name=pass type=password minlength=4 maxlength=63 autocomplete=new-password required></label><button name=do value=pass>Змінити пароль</button></form>";
+    if (&u != &all.list[0] && strcmp(u.name, me.name)) {
+      h += form + "<div class=row><button name=do value=" + (u.on ? "off>Вимкнути" : "on>Увімкнути") + "</button><button class=bad name=do value=del onclick=\"return confirm('Видалити користувача?')\">Видалити</button></div></form>";
+    }
+    h += "</details>";
   }
-  h += "<h2>Додати</h2><form method=post action=/users><label>Ім'я<input name=name maxlength=16 autocapitalize=none autocomplete=off></label>"
-       "<label>Пароль<input name=pass type=password minlength=4 maxlength=63 autocomplete=new-password></label><label>Роль";
-  send(200, h + roles(Role::Viewer) + "</label><button name=do value=add>Додати</button></form>"
-            "<p>Перегляд: лише стан. Оператор: ще й подача та зупинка. Експерт: усі налаштування подачі. Адмін: ще й Wi-Fi та користувачі.</p></html>");
+  h += "<h2>Додати користувача</h2><form method=post action=/users><label class=field>Ім'я<small>Латинські літери, цифри, крапка, _ або -</small><input name=name maxlength=16 autocapitalize=none autocomplete=off required></label>"
+       "<label class=field>Пароль<input name=pass type=password minlength=4 maxlength=63 autocomplete=new-password required></label><label class=field>Роль"
+       "<small>Перегляд бачить стан. Оператор ще й керує подачею. Експерт міняє налаштування. Адміністратор ще й Wi-Fi та користувачів.</small>";
+  send(200, h + roles(Role::Viewer) + "</label><button class=main name=do value=add>Додати</button></form>", me.role, "/settings");
 }
 
 void usersSave() {
@@ -259,40 +269,73 @@ void usersSave() {
   char op = what == "add" ? 'a' : what == "pass" ? 'p' : what == "role" ? 'l' : what == "del" ? 'd' : what == "name" ? 'n' : what == "on" ? '1' : what == "off" ? '0' : 0;
   const char* error = withPass ? badPassword(pass.c_str()) : nullptr;
   if (!error) error = edit(op, name.c_str(), role, withPass ? makeSecret(pass.c_str()) : Secret(), server.arg("to").c_str(), me.name);
-  if (error) return send(400, String("Не збережено: ") + error + ". <a href=/users>Назад</a>");
-  redirect("/users");
+  if (error) return refuse(400, "Не збережено", String("Причина: ") + error + ".", "/users");
+  redirect("/users?ok=1");
+}
+
+// Як показати параметр людині: пояснення під назвою. yes: замість числа 0 або 1 вибір «Ні» чи «Так».
+struct Shown { const char *key, *label, *hint; bool yes; };
+const Shown EVERYDAY[] = {
+    {"path", "Довжина трубки до принтера, мм", "Від виходу подавача до екструдера принтера. За нею подавач розуміє, що заміну завершено.", false},
+    {"light", "Яскравість індикатора, %", "0 вимикає світлодіод.", false}};
+const Shown TECHNICAL[] = {
+    {"speed", "Найбільша швидкість подачі, мм/с", "Для сопла 0,8 на повній швидкості треба понад 20.", false},
+    {"jog", "Швидкість заправляння, мм/с", "Коли нитку веде кнопка.", false},
+    {"accel", "Прискорення, мм/с²", "Менше, якщо мотор пропускає кроки на старті.", false},
+    {"run", "Струм мотора, А", "Почніть із 0,5. Додавайте потроху, якщо мотор пропускає кроки.", false},
+    {"hold", "Струм утримання, А", "Коли мотор стоїть, але тримає нитку.", false},
+    {"inv", "Мотори крутять навпаки", "Поставте «Так», якщо нитка йде назад замість уперед.", true},
+    {"jam", "Перевіряти затор після, мм", "Стільки подано, а каретка й досі показує нестачу.", false},
+    {"siginv", "Перевернути сигнал принтеру", "Якщо принтер бачить нитку, коли її немає.", true}};
+
+template <size_t N>
+void fields(String& h, const Shown (&list)[N], Config& c) {
+  char b[600];
+  for (const Shown& x : list)
+    for (const Field& f : FIELDS) {
+      if (strcmp(f.key, x.key)) continue;
+      int n = snprintf(b, sizeof b, "<label class=field>%s<small>%s</small>", x.label, x.hint);
+      bool on = f.at(c) > 0.5f;
+      if (x.yes) snprintf(b + n, sizeof b - n, "<select name=%s><option value=0>Ні<option value=1%s>Так</select></label>", f.key, on ? " selected" : "");
+      else snprintf(b + n, sizeof b - n, "<input name=%s type=number inputmode=decimal min=%g max=%g step=any value=%g required></label>", f.key, f.min, f.max, f.at(c));
+      h += b;
+    }
 }
 
 void settings() {
-  if (!allowed(Role::Expert)) return;
+  User u;
+  if (!allowed(Role::Expert, &u)) return;
   Config c;
   { Guard g; c = config; }
-  String h = String(SETTINGS) + SCRIPT + "<h2>Налаштування</h2><form method=post action=/save>";
-  char b[320];
-  for (const Field& f : FIELDS) {
-    if (!f.onPage) continue;
-    snprintf(b, sizeof b, "<label>%s<input name=%s type=number inputmode=decimal min=%g max=%g step=any value=%g></label>",
-             f.label, f.key, f.min, f.max, f.at(c));
-    h += b;
-  }
-  send(200, h + "<button>Зберегти</button></form></html>");
+  String h = SCRIPT;
+  h += "<h1>Налаштування</h1>" + saved("Збережено");
+  if (u.role >= Role::Admin) h += "<div class=row><a class=button href=/wifi>Мережа Wi-Fi</a><a class=button href=/users>Користувачі</a></div>";
+  h += "<h2>Подача</h2><form method=post action=/save>";
+  fields(h, EVERYDAY, c);
+  h += "<details><summary>Технічні параметри<span>мотор, швидкості, сигнал принтеру</span></summary>";
+  fields(h, TECHNICAL, c);
+  send(200, h + "</details><div class=row><button class=main>Зберегти</button></div></form>" + CALIBRATION + CALIBRATION_SCRIPT, u.role, "/settings");
 }
 
+// Числа для сторінки. Слова до них підбирає скрипт у page.h.
 void state() {
   if (!allowed(Role::Viewer)) return;
   Live l;
   { Guard g; l = live; }
-  char b[1000];
-  int n = snprintf(b, sizeof b, "Режим: %s\nНитка в трубці: %s\n",
-                   l.automatic ? "автоматика" : l.waiting ? "автоматика чекає на драйвер і каретку" : l.forgotten ? "ручний, а принтер уже тягне нитку. Увімкніть автоматику" : "ручний",
-                   l.active < 0 ? "невідомо чия" : l.active ? "з каналу B" : "з каналу A");
-  if (l.swap != Swap::Run) n += snprintf(b + n, sizeof b - n, "Заміна котушки: %s\n", name(l.swap));
+  char b[640];
+  int n = snprintf(b, sizeof b, "{\"auto\":%d,\"waiting\":%d,\"forgotten\":%d,\"lamp\":%d,\"active\":%d,\"owner\":%d,\"swap\":\"%s\",\"signal\":%d,"
+                   "\"c\":%d,\"pos\":%.3f,\"posOk\":%d,\"hall\":%d,\"ch\":[", l.automatic, l.waiting, l.forgotten, l.lamp, l.active, l.owner, name(l.swap),
+                   l.signal, l.in.common, l.in.pos, l.in.posOk, l.hall);
   for (int i = 0; i < 2; i++)
-    n += snprintf(b + n, sizeof b - n, "\nКанал %c: %s\nНитка: %s\nШвидкість: %.1f мм/с\nПодано: %.0f мм\nДрайвер: %s\n", 'A' + i, name(l.state[i]),
-                  l.in.filament[i] ? "є" : "немає", l.speed[i], l.in.fed[i], l.driver[i] ? "відповідає" : "не відповідає");
-  snprintf(b + n, sizeof b - n, "\nНитка на виході: %s\nКаретка: %.0f%%%s\nСигнал принтеру: %s", l.in.common ? "є" : "немає", l.in.pos * 100,
-           l.in.posOk ? "" : l.hall ? " (магніта не видно)" : " (датчиків Холла немає)", l.signal ? "нитки немає" : "нитка є");
-  server.send(200, "text/plain; charset=utf-8", b);
+    n += snprintf(b + n, sizeof b - n, "%s{\"s\":\"%s\",\"in\":%d,\"v\":%.2f,\"fed\":%.0f,\"drv\":%d}", i ? "," : "", name(l.state[i]), l.in.filament[i], l.speed[i], l.in.fed[i], l.driver[i]);
+  snprintf(b + n, sizeof b - n, "]}");
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", b);
+}
+
+void font(const uint8_t* d, size_t n) {
+  server.sendHeader("Cache-Control", "max-age=31536000");
+  server.send_P(200, "font/woff2", (const char*)d, n);
 }
 
 void save() {
@@ -303,23 +346,24 @@ void save() {
       if (server.hasArg(f.key)) setField(config, f, server.arg(f.key).c_str());
     changed = true;
   }
-  server.sendHeader("Location", "/settings");
-  server.send(303);
+  redirect("/settings?ok=1");
 }
 
 void wifiPage() {
-  if (!allowed(Role::Admin)) return;
+  User u;
+  if (!allowed(Role::Admin, &u)) return;
   NetConfig n;
   { Guard g; n = net; }
-  String h = "<p><a href=/>Назад</a></p><h2>Wi-Fi</h2><form method=post action=/wifi>"
-             "<label>Режим<select name=mode><option value=ap>Власна точка доступу<option value=client";
-  h += n.client ? " selected" : "";
-  h += ">Під'єднатися до наявної мережі</select></label><label>Назва мережі (SSID)<input name=ssid maxlength=32 value=\"";
+  String h = "<h1>Wi-Fi</h1><form method=post action=/wifi><fieldset><legend>Як під'єднуватись до подавача</legend><label class=pick><input type=radio name=mode value=ap";
+  h += n.client ? "" : " checked";
+  h += ">Подавач створює власну мережу</label><label class=pick><input type=radio name=mode value=client";
+  h += n.client ? " checked" : "";
+  h += ">Подавач заходить у вашу домашню мережу</label></fieldset><label class=field>Назва мережі<small>Лише 2,4 ГГц.</small><input name=ssid maxlength=32 autocapitalize=none required value=\"";
   h += escape(n.ssid);
-  h += "\"></label><label>Пароль мережі, порожньо: лишити попередній<input name=pass type=password maxlength=63 autocomplete=new-password></label>"
-       "<button>Зберегти</button></form>"
-       "<p>Якщо під'єднатися не вдасться, подавач знову підніме стандартну мережу. Викликати її можна й самому: тримайте BOOT від 10 до 19 секунд.</p></html>";
-  send(200, h);
+  h += "\"></label><label class=field>Пароль мережі<small>Порожньо: лишиться попередній.</small><input name=pass type=password maxlength=63 autocomplete=new-password></label>"
+       "<button class=main>Зберегти</button></form>"
+       "<h2>Якщо зв'язок зникне</h2><p>Коли подавач не може зайти у вашу мережу, він сам створює стандартну: <b>Podavach</b>. Її можна викликати й кнопкою BOOT: тримайте від 10 до 19 секунд.</p>";
+  send(200, h, u.role, "/settings");
 }
 
 void wifiSave() {
@@ -334,9 +378,9 @@ void wifiSave() {
     pass = n.pass;
   }
   if (!error) error = setNet(n, client, ssid.c_str(), pass.c_str());
-  if (error) return send(400, String("Не збережено: ") + error + ". <a href=/wifi>Назад</a>");
-  send(200, client ? "Збережено. Подавач під'єднується до мережі, адреса <a href=http://podavach.local>podavach.local</a>. Якщо за хвилину не вийшло, шукайте мережу Podavach."
-                   : "Збережено. Під'єднайтеся до точки доступу з новою назвою, адреса http://192.168.4.1");
+  if (error) return refuse(400, "Не збережено", String("Причина: ") + error + ".", "/wifi");
+  send(200, client ? "<h1>Під'єднуюсь до вашої мережі</h1><p>Перейдіть телефоном у ту саму мережу й відкрийте <a href=http://podavach.local>podavach.local</a>. Якщо за хвилину не відкрилось, шукайте мережу Podavach.</p>"
+                   : "<h1>Мережу змінено</h1><p>Під'єднайтеся до мережі з новою назвою й відкрийте <a href=http://192.168.4.1>192.168.4.1</a>.</p>");
   Guard g;
   net = n;
   netChanged = reload = true;
@@ -437,6 +481,8 @@ void begin() {
   server.collectHeaders(headers, 2);
   server.on("/", HTTP_GET, home);
   server.on("/state", HTTP_GET, state);
+  server.on("/latin.woff2", HTTP_GET, [] { font(FONT_LATIN, sizeof FONT_LATIN); });
+  server.on("/cyrillic.woff2", HTTP_GET, [] { font(FONT_CYRILLIC, sizeof FONT_CYRILLIC); });
   server.on("/settings", HTTP_GET, settings);
   server.on("/save", HTTP_POST, save);
   server.on("/login", HTTP_GET, loginPage);

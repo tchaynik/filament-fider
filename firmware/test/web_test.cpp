@@ -99,7 +99,7 @@ int main() {
   for (auto& p : people) {
     assert(login(p.name, p.pass));
     assert(req(HTTP_GET, "/") == 200 && req(HTTP_GET, "/state") == 200);
-    assert((web::server.routes[HTTP_GET]["/"](), (web::server.body.find("c('stop')") != std::string::npos) == (p.level >= 2)));
+    assert((web::server.routes[HTTP_GET]["/"](), (web::server.body.find("c('stop'") != std::string::npos) == (p.level >= 2)));
     assert(req(HTTP_GET, "/settings") == (p.level >= 3 ? 200 : 403) && post("/save", {}) == (p.level >= 3 ? 303 : 403));
     assert(req(HTTP_GET, "/wifi") == (p.level >= 4 ? 200 : 403) && req(HTTP_GET, "/users") == (p.level >= 4 ? 200 : 403));
     if (p.level < 4) assert(post("/wifi", {}) == 403 && !act("role", p.name, {{"role", "admin"}}));

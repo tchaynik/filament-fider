@@ -21,4 +21,5 @@ struct WebServer {
   bool hasArg(const char* n) { return args.count(n); }
   void sendHeader(const String& n, const String& v) { out[n.s] = v.s; }
   void send(int c, const char* = "", const String& b = "") { code = c; body = b.s; }
+  void send_P(int c, const char*, const char* d, size_t n) { code = c; body.assign(d, n); }
 };
