@@ -17,7 +17,7 @@
 
 - Фізично нічого не зібрано, не надруковано й не прошито. Не пиши, що щось працює, поки це не перевірено на залізі. Симуляція й збирання цього не доводять.
 - Прошивка `firmware/feeder_bench` керує обома каналами: подача за кареткою, автозаміна, сигнал принтеру, Wi-Fi. Перевірена лише симуляцією. Має працювати й на голій платі.
-- Немає: мотора B, заміни котушки, сигналу до принтера, DIAG.
+- Немає: DIAG драйверів. Полярність сигналу до K1 ще не виміряно.
 
 ## Схема підключень
 
@@ -39,27 +39,26 @@
 - `buttons.h`: кнопки A і B окремо та разом. Без Arduino.
 - `light.h`: кольори індикатора. Режими мають різнитись і без кольору, це перевіряє `sim.cpp`. Без Arduino.
 - `web.h`: вхід, радіо, сторінки й `POST /cli`, окрема задача на ядрі 0. Команди виконує головний цикл.
-- `feeder_bench.ino`: виводи, переривання кроків, цикл 500 Гц.
+- `main.cpp`: виводи, переривання кроків, цикл 500 Гц.
 
-Перевірка логіки (потрібен g++, на Windows підійде WSL або MSYS2):
-
-```
-cd firmware
-g++ -std=c++17 -Wall -Wextra -o sim test/sim.cpp && ./sim
-g++ -std=c++17 -O1 -Wall -Wextra -o swap_sim test/swap_sim.cpp && ./swap_sim
-g++ -std=c++17 -O2 -Wall -Wextra -o dual_sim test/dual_sim.cpp && ./dual_sim
-g++ -std=c++17 -Wall -Wextra -Itest/fake -o web_test test/web_test.cpp && ./web_test
-g++ -std=c++17 -Wall -Wextra -o emulator test/emulator.cpp && python3 test/tool_test.py ./emulator
-```
-
-`web_test` виконує справжній `web.h` з підробленими `WebServer` і хешем: перевіряє входи й права, але не радіо і не браузер. Останній рядок перевіряє команди й `tools/feeder.py` без плати, потрібні Linux або WSL і pyserial. Усі мають вивести «усе пройшло». Збирання:
+Збирання через PlatformIO, усе описано в `platformio.ini` у корені. Платформа pioarduino 61.04.00 дає ядро Arduino 4.0.0, версію не міняй без потреби.
 
 ```
-arduino-cli core update-index --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
-arduino-cli core install esp32:esp32@4.0.0 --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
-arduino-cli compile --warnings all -b esp32:esp32:esp32s3:CDCOnBoot=cdc firmware/feeder_bench
-arduino-cli upload -b esp32:esp32:esp32s3:CDCOnBoot=cdc -p PORT firmware/feeder_bench
+pio run                          # зібрати, попереджень у нашому коді бути не повинно
+pio run -t upload                # прошити, лише на прохання людини
+pio device list
 ```
+
+Якщо `pio` немає в PATH, у Windows він лежить у `%USERPROFILE%\.platformio\penv\Scripts\pio.exe`.
+
+Перевірка логіки на комп'ютері, без плати. Потрібен g++, на Windows це MSYS2 або WSL:
+
+```
+pio run -e sim -e swap_sim -e dual_sim -e web_test -t exec
+pio run -e emulator && python3 firmware/test/tool_test.py .pio/build/emulator/program
+```
+
+`web_test` виконує справжній `web.h` з підробленими `WebServer` і хешем: перевіряє входи й права, але не радіо і не браузер. Останній рядок перевіряє команди й `tools/feeder.py` без плати, потрібні Linux або WSL і pyserial. Усі мають вивести «усе пройшло».
 
 ### Зв'язок із платою через USB або Wi-Fi
 
@@ -103,6 +102,6 @@ python tools/feeder.py stop
 1. Ручна проба Y-з'єднувача й каретки: 20 переходів A → B поспіль без зачеплення.
 2. Стенд з одним мотором: година подачі зі змінною швидкістю до 15 мм/с без проковзування. Записати справжній струм і калібрування.
 3. Канал B: прошивка готова, перевірити на залізі. Критерій: 10 автозамін під час друку на K1.
-4. Виміряти датчик K1, додати сигнал через оптрон.
+4. Виміряти датчик K1, під'єднати сигнал через оптрон, за потреби `set siginv 1`.
 
 Після роботи онови розділ «Стан» тут і `docs/decisions.md`, якщо щось вирішено.

@@ -1,6 +1,7 @@
 // Автоподавач на дві котушки: ESP32-S3 SuperMini, два TMC2209 з екструдерами Creality K1, каретка, три мікроперемикачі.
 // Працює й на голій платі: без драйверів мотори не рухаються, а сторінка, Wi-Fi і BOOT діють.
-// Плата в Arduino IDE: "ESP32S3 Dev Module", USB CDC On Boot: Enabled.
+// Плата, версії та налаштування збирання: platformio.ini у корені репозиторію.
+#include <Arduino.h>
 #include <Preferences.h>
 #include "buttons.h"
 #include "feeder.h"

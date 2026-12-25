@@ -11,6 +11,8 @@ logs/
 *.exe
 *.o
 .pio/
+.vscode/*
+!.vscode/extensions.json
 # Паролі
 secrets.h
 # Система
