@@ -1,0 +1,12 @@
+# Паролі
+secrets.h
+# Збирання тестів
+build/
+/sim
+/swap_sim
+/dual_sim
+/emulator
+/web_test
+*.exe
+*.o
+__pycache__/
