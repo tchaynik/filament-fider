@@ -16,6 +16,14 @@
 
 Перед використанням конструкцію та електрику має перевірити людина, яка на цьому знається.
 
+## Прошивка
+
+Прошивка збирається на [pioarduino](https://github.com/pioarduino/platform-espressif32): це платформа ESP32 для PlatformIO зі свіжим ядром Arduino. Версії зафіксовано в `platformio.ini`, усе потрібне завантажиться саме.
+
+Для зручної роботи у VS Code радимо розширення **[pioarduino IDE](https://marketplace.visualstudio.com/items?itemName=pioarduino.pioarduino-ide)** і **[C/C++](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cpptools)** від Microsoft. Відкрийте теку репозиторію, під'єднайте плату через Type-C і натисніть **Upload** внизу вікна. Розширення PlatformIO IDE поруч не тримайте: вони заважають одне одному.
+
+Докладно: [прошивання](firmware/feeder_bench/README.md#прошивання) і [перевірка голої плати](firmware/feeder_bench/README.md#гола-плата).
+
 ## Що де лежить
 
 | Шлях | Що там |
@@ -27,7 +35,7 @@
 | [docs/build-plan.md](docs/build-plan.md) | Від закупівлі до запуску, чернетка |
 | [docs/swap-logic.md](docs/swap-logic.md) | Алгоритм переходу з котушки A на B, завдання для прошивки |
 | [docs/decisions.md](docs/decisions.md) | Що й чому вирішено, відкриті питання |
-| [firmware/feeder_bench](firmware/feeder_bench/README.md) | Прошивка, підключення й перший запуск. Збирається в PlatformIO, проєкт у `platformio.ini` |
+| [firmware/feeder_bench](firmware/feeder_bench/README.md) | Прошивка, підключення й перший запуск. Збирається на pioarduino, проєкт у `platformio.ini` |
 | [firmware/test](firmware/test) | Перевірка логіки на комп'ютері |
 | [model](model/README.md) | Вихідні файли 3D-моделі, STL і STEP |
 | [CLAUDE.md](CLAUDE.md) | Контекст для Claude Code |
