@@ -41,7 +41,7 @@ int main(){
   { First w; w.run(.2,false); w.run(60,true); assert(w.f.state==State::Ready && w.p>8 && w.p<14); }  // кнопку не відпускали від початку
   { First w; w.swapping=true; w.run(.2,false); w.run(30,true); assert(w.f.state==State::Empty && w.fed>67 && w.fed<70); float a=w.fed; w.run(.1,false); w.run(5,true); assert(w.fed==a); }  // іде заміна
   { First w; w.run(.2,false); w.run(.1,true); while(w.fed<80) w.run(.002f,false); w.foreign=1; w.run(5,true); assert(w.f.state==State::Empty && w.fed<83); }  // у спільному з'явилась чужа нитка
-  { First w; w.lost=true; w.run(.2,false); w.run(30,true); assert(w.f.state==State::NotLoaded && w.fed<157); }  // не дійшла до спільного
+  { First w; w.lost=true; w.run(.2,false); w.run(.1f,true); w.run(30,false); assert(w.f.state==State::NotLoaded && w.fed<157); }  // не дійшла до спільного
   // трубка заповнена. q: скільки нитки зайвої, понад 16 мм каретка стоїть на упорі. free: трубку знято, мотор каретку не рухає
   struct Tube { Feeder f; float q=11, fed=0, lack=0, lo=0, over=0; bool free=false, com=true, fil=true, sawRetract=false;
     float p()const{return q<0?0:q>16?16:q;}
@@ -80,7 +80,7 @@ int main(){
   { Buttons b; int both=0, a=0, bb=0; auto go=[&](float s,bool x,bool y){for(int i=0;i<s*500;i++){both+=b.update(.002f,x,y); a+=b.a; bb+=b.b;}};
     go(.1f,true,false); go(.5f,false,false); assert(a==1 && !bb && !both); a=0; go(1,true,false); go(1,true,true); assert(a>700 && bb>300 && !both); go(1,false,false); a=bb=0;
     for(int i=1;i<3;i++){ go(.15f,true,false); go(1,true,true); go(.3f,false,true); go(1,false,false); assert(both==i && !a && !bb); } }
-  { First w; w.ok=false; w.run(.2,false); w.run(30,true); assert(w.f.state==State::NoSensor && w.fed<132); }
+  { First w; w.ok=false; w.run(.2,false); w.run(30,true); assert(w.f.motorOn() && w.fed>200); w.run(.3,false); float f0=w.fed; w.run(5,false); assert(w.fed==f0 && w.f.speed==0); }  // без каретки: лише поки тримають
   // хвіст вийшов із шестерень: мотор крутиться вхолосту, поки принтер тягне останні 30 мм до датчика
   for(float pull: {.2f,1.f,5.f,18.7f}){ Rig r; r.run(.2,0); r.go(); r.run(30,pull); r.jam=true; r.run(30/pull,pull); State mid=r.f.state; r.run(.2,pull,false); printf("хвіст за %.1f мм/с: %s, потім %s\n",pull,name(mid),name(r.f.state)); assert(r.f.state==State::Done); assert(mid==State::Tail || mid==State::Feed); }
   { Rig r; r.run(.2,0); r.go(); r.run(30,5); r.jam=true; r.run(6,5); assert(r.f.state==State::Tail); r.jam=false; r.run(3,5); assert(r.f.state==State::Feed); }  // мотор прослизнув і знову взяв
@@ -101,6 +101,7 @@ int main(){
   { Rig r; r.run(.2,0); assert(r.f.move(501,20,true,0)&&r.f.move(10,0,true,0)); assert(!r.f.move(100,20,true,r.fed)); r.run(1,20); r.f.stop(); float a=r.fed; r.run(1,0); assert(r.fed==a && r.f.moveEnd==MoveEnd::Stopped); }
   { using cli::Op; auto p=[](const char*s){return cli::parse(s);}; assert(p("").op==Op::None); assert(p(" FEED -20,5 7").op==Op::Feed && p("feed -20,5").a==-20.5f && p("feed 5").b==10);
     for(auto s:{"feed","feed x","feed 0","feed 5 -1","feed 1 2 3","watch 5","set run","set nope 1","set run x","reg 5","status 1","json","1 2 3 4 5","щось"}) assert(p(s).op==Op::Bad && *p(s).error);
+    assert(p("b feed 5").ch==1 && p("A jog").ch==0 && p("b regs").ch==1); for(auto s:{"b","b stop","b set run 1","c feed 5","b feed"}) assert(p(s).op==Op::Bad);
     assert(p("stop now").op==Op::Stop && p("0").what=='0' && p("N").what=='n' && p("cal front").what=='1' && p("watch off").a==0 && p("reg sg_result").reg==0x41);
     for(auto&g:FIELDS){char b[32]; snprintf(b,32,"get %s",g.key); assert(p(b).field==&g); snprintf(b,32,"set %s 1",g.key); assert(p(b).op==Op::Set);}
     cli::Line l; int done=0; for(int i=0;i<200;i++) done+=l.put('x'); assert(!done && l.put('\n') && l.over); for(char c:{'s','x','\b'}) assert(!l.put(c)); assert(l.put('\r') && !l.over && p(l.text).op==Op::Stop && !l.put('\n')); }
@@ -128,6 +129,9 @@ int main(){
     const Color blue={0,0,255}, yellow={255,170,0}, dark={0,0,0};
     for(int i=0;i<5;i++) assert(light((Show)i,Hint::On,400,1)==blue && light((Show)i,Hint::Off,0,1)==dark && light((Show)i,Hint::Standard,400,1)==yellow && light((Show)i,Hint::BlinkOwn,0,1)==blue && light((Show)i,Hint::BlinkOwn,400,1)==dark && light((Show)i,Hint::BlinkStandard,0,1)==yellow);
     assert(light(Show::Feed,Hint::None,0,0)==dark);
-Feeder f; auto show=[&](State x,bool d=true){f.state=x; return showOf(f,d);};
-    assert(show(State::Jam)==Show::Trouble && show(State::Feed,false)==Show::Trouble && show(State::Out)==Show::Refill && show(State::Done)==Show::Swap && show(State::NotLoaded)==Show::Trouble && show(State::Empty)==Show::Manual); f.automatic=true; assert(show(State::Empty)==Show::Idle); }
+    Dual d; bool fil[2]={false,false}, ok[2]={true,true}, c=true; auto show=[&](State x){d.ch[0].state=x; return showOf(d,c,fil,ok);};
+    assert(show(State::Empty)==Show::Manual && show(State::Jam)==Show::Trouble && show(State::NotLoaded)==Show::Trouble && show(State::Load)==Show::Feed);
+    d.now.active=0; d.now.automatic=true; assert(show(State::Empty)==Show::Idle && show(State::Tail)==Show::Swap && show(State::Feed)==Show::Feed);
+    d.now.phase=Phase::Ended; d.swap.state=Swap::WaitClear; assert(show(State::Out)==Show::Swap); c=false; assert(show(State::Out)==Show::Refill); d.swap.state=Swap::Slip; assert(show(State::Out)==Show::Trouble);
+    d=Dual(); ok[1]=false; assert(show(State::Empty)==Show::Manual); fil[1]=true; assert(show(State::Empty)==Show::Trouble); ok[0]=false; fil[1]=false; assert(show(State::Empty)==Show::Trouble); }
   puts("усе пройшло"); }

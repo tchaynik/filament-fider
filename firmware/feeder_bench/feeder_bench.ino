@@ -1,4 +1,5 @@
-// Стенд автоподавача: ESP32-S3 SuperMini, один TMC2209 з екструдером Creality K1, каретка, мікроперемикачі каналу й спільний.
+// Автоподавач на дві котушки: ESP32-S3 SuperMini, два TMC2209 з екструдерами Creality K1, каретка, три мікроперемикачі.
+// Працює й на голій платі: без драйверів мотори не рухаються, а сторінка, Wi-Fi і BOOT діють.
 // Плата в Arduino IDE: "ESP32S3 Dev Module", USB CDC On Boot: Enabled.
 #include <Preferences.h>
 #include "buttons.h"
@@ -8,10 +9,11 @@
 #include "tmc2209.h"
 #include "web.h"
 
-// Виводи каналу A
+// Виводи; де їх пара, спершу канал A, потім B
 const int HALL_REAR = 1, HALL_FRONT = 2;
-const int PIN_STEP = 4, PIN_DIR = 5, PIN_EN = 6;
-const int SWITCH_IN = 12, SWITCH_COMMON = 14, BUTTON = 15, BUTTON_B = 16;
+const int PIN_STEP[2] = {4, 8}, PIN_DIR[2] = {5, 9}, PIN_EN[2] = {6, 10};
+const int SWITCH_IN[2] = {12, 13}, SWITCH_COMMON = 14, BUTTON[2] = {15, 16};
+const int SIGNAL = 21;    // оптрон до принтера
 const int TMC_TX = 17, TMC_RX = 18;
 const int LIGHT = 38;     // індикатор на боковій панелі над BOOT: один WS2812B зі стрічки
 const int BOOT = 0;       // під час роботи вмикає Wi-Fi, затиснута при ввімкненні: режим прошивання
@@ -22,12 +24,11 @@ const float R_SENSE = 0.11;                   // резистори на мод�
 const bool FILAMENT_LEVEL = LOW;              // рівень на вході, коли нитка є
 
 const uint32_t TICK_HZ = 40000;
+const float HALL_ALIVE = 0.1f;                // В. Менше: датчика Холла немає, лінію тягне донизу внутрішній резистор
 
-Feeder feeder;
+Dual dual;
 Preferences store;
 hw_timer_t* timer;
-bool driverOk = false;
-bool savedAuto = false;  // режим, записаний у пам'ять
 Config config;
 NetConfig net;
 bool newDriver = false;  // струм, напрямок і режим міняємо лише на стоячому моторі
@@ -36,22 +37,30 @@ bool netUnsaved = false, netToWeb = false, usersUnsaved = false;
 bool unsaved = false;    // у пам'ять пишемо лише коли мотор стоїть, бо запис гальмує кроки
 
 // Кроки рахує переривання, тому швидкість не залежить від решти програми.
-volatile uint32_t stepRate = 0;  // кроків за секунду
-volatile int32_t stepCount = 0;
-volatile int8_t stepDir = 1;
+struct Motor {
+  volatile uint32_t rate = 0;  // кроків за секунду
+  volatile int32_t count = 0;
+  volatile int8_t dir = 1;
+  uint32_t acc = 0;
+  bool high = false;
+  float base = 0;              // мм, подано до останнього скидання лічильника
+} motors[2];
 
 void ARDUINO_ISR_ATTR onTick() {
-  static uint32_t acc = 0;
-  static bool high = false;
-  if (high) { digitalWrite(PIN_STEP, LOW); high = false; }
-  acc += stepRate;
-  if (acc >= TICK_HZ) {
-    acc -= TICK_HZ;
-    digitalWrite(PIN_STEP, HIGH);
-    high = true;
-    stepCount = stepCount + stepDir;
+  for (int i = 0; i < 2; i++) {
+    Motor& m = motors[i];
+    if (m.high) { digitalWrite(PIN_STEP[i], LOW); m.high = false; }
+    m.acc += m.rate;
+    if (m.acc >= TICK_HZ) {
+      m.acc -= TICK_HZ;
+      digitalWrite(PIN_STEP[i], HIGH);
+      m.high = true;
+      m.count = m.count + m.dir;
+    }
   }
 }
+
+bool still() { return motors[0].rate == 0 && motors[1].rate == 0; }
 
 float volts(int pin) {
   uint32_t mv = 0;
@@ -59,25 +68,26 @@ float volts(int pin) {
   return mv / 8000.0f;
 }
 
-float stepsPerMm = 0, fedBase = 0;
-float fedMm() { return fedBase + stepCount / stepsPerMm; }
+float stepsPerMm = 0;
+float fedMm(int i) { return stepsPerMm ? motors[i].base + motors[i].count / stepsPerMm : 0; }
 
 // Лише коли мотор стоїть.
-void setDir(int dir) {
-  stepDir = dir;
-  digitalWrite(PIN_DIR, (config.invertDir > 0.5f) != (dir < 0) ? HIGH : LOW);
+void setDir(int i, int dir) {
+  motors[i].dir = dir;
+  digitalWrite(PIN_DIR[i], (config.invertDir > 0.5f) != (dir < 0) ? HIGH : LOW);
 }
 
-void applyDriver() {
+bool applyDriver(int i) {
+  setDir(i, 1);
+  return dual.ready[i] = tmc::begin(Serial1, millis, i, config.runAmps, config.holdAmps, R_SENSE, config.stealth > 0.5f);
+}
+
+// Лише коли обидва мотори стоять.
+void applyDrivers() {
   newDriver = false;
-  float fed = stepsPerMm ? fedMm() : 0;
+  for (int i = 0; i < 2; i++) motors[i].base = fedMm(i);
   stepsPerMm = 200 * tmc::MICROSTEPS / config.mmPerRev;  // 231,9 для 6,9 мм
-  noInterrupts();
-  stepCount = 0;
-  interrupts();
-  fedBase = fed;
-  setDir(1);
-  driverOk = tmc::begin(Serial1, millis, 0, config.runAmps, config.holdAmps, R_SENSE, config.stealth > 0.5f);
+  for (int i = 0; i < 2; i++) { motors[i].count = 0; applyDriver(i); }
 }
 
 void load() {
@@ -117,7 +127,7 @@ void saveNet() {
 
 // Налаштування змінились не зі сторінки Wi-Fi.
 void configChanged() {
-  feeder.cfg = config.feed;
+  dual.configure(config.feed, config.pathMm);
   newDriver = unsaved = toPage = true;
 }
 
@@ -140,11 +150,11 @@ char wifiAddress[16] = "";
 struct Hardware {
   uint32_t ms() { return millis(); }
   Snapshot snapshot() { return now; }
-  bool reg(uint8_t a, uint32_t& v) { return tmc::read(Serial1, millis, 0, a, v); }
+  bool reg(int i, uint8_t a, uint32_t& v) { return tmc::read(Serial1, millis, i, a, v); }
   const char* trouble(uint32_t v) { return tmc::trouble(v); }
   void changed() { configChanged(); }
   bool calibrate(char c) { return ::calibrate(c); }
-  bool driver() { applyDriver(); return driverOk; }
+  bool driver(int i) { return applyDriver(i); }
   WifiInfo wifiInfo() { return {wifiMode, net.ssid, wifiAddress, net.client}; }
   Users users() { web::Guard g; return web::users; }
   const char* editUser(const cli::Request& r, const char* me) {
@@ -177,18 +187,40 @@ struct Http : Hardware {
   bool linked() { return true; }
   bool streams() { return false; }
 } http;
-Shell<Usb> shell(usb, feeder, config);
-Shell<Http> httpShell(http, feeder, config);
+Shell<Usb> shell(usb, dual, config);
+Shell<Http> httpShell(http, dual, config);
+
+// Раз на пів секунди перевіряє один із драйверів. 24 В можуть зникнути або з'явитися будь-коли,
+// а після цього драйвер забуває налаштування.
+void watchDrivers() {
+  static uint32_t last = 0;
+  static uint8_t turn = 0, missed[2] = {0, 0};
+  if (millis() - last < 500) return;
+  last = millis();
+  int i = turn ^= 1;
+  uint32_t v;
+  bool answered = tmc::read(Serial1, millis, i, tmc::GSTAT, v);
+  bool was = dual.ready[i];
+  missed[i] = answered ? 0 : missed[i] < 3 ? missed[i] + 1 : 3;
+  if (missed[i] == 3 || (answered && (v & 1))) dual.ready[i] = false;  // біт 0: драйвер перезапустився
+  if (dual.ready[i]) return;
+  motors[i].rate = 0;
+  digitalWrite(PIN_EN[i], HIGH);
+  if (answered) applyDriver(i);
+  if (dual.ready[i] != was) shell.event("driver", i, dual.ready[i] ? "відповідає" : "не відповідає, мотор вимкнено");
+}
 
 void setup() {
-  gpio_set_level((gpio_num_t)PIN_EN, 1);  // мотор вимкнено ще до налаштування виводу
-  pinMode(PIN_EN, OUTPUT);
-  pinMode(PIN_STEP, OUTPUT);
-  pinMode(PIN_DIR, OUTPUT);
-  pinMode(SWITCH_IN, INPUT_PULLUP);
+  for (int i = 0; i < 2; i++) {
+    gpio_set_level((gpio_num_t)PIN_EN[i], 1);  // мотор вимкнено ще до налаштування виводу
+    pinMode(PIN_EN[i], OUTPUT);
+    pinMode(PIN_STEP[i], OUTPUT);
+    pinMode(PIN_DIR[i], OUTPUT);
+    pinMode(SWITCH_IN[i], INPUT_PULLUP);
+    pinMode(BUTTON[i], INPUT_PULLUP);
+  }
   pinMode(SWITCH_COMMON, INPUT_PULLUP);
-  pinMode(BUTTON, INPUT_PULLUP);
-  pinMode(BUTTON_B, INPUT_PULLUP);
+  pinMode(SIGNAL, OUTPUT);
   pinMode(BOOT, INPUT_PULLUP);
 
   // Якщо програма на комп'ютері перестала читати порт, подача не має на неї чекати.
@@ -199,11 +231,17 @@ void setup() {
   store.begin("feeder", false);
   load();
 
+  for (int pin : {HALL_REAR, HALL_FRONT}) {
+    analogReadMilliVolts(pin);                 // спершу вивід стає аналоговим, це скидає резистор
+    gpio_pulldown_en((gpio_num_t)pin);
+  }
+
   delay(1500);  // щоб монітор порту встиг під'єднатись
-  feeder.cfg = config.feed;
-  feeder.automatic = savedAuto = store.getBool("auto");
-  applyDriver();
-  shell.event("boot", driverOk ? "TMC2209 відповідає, список команд: help" : "TMC2209 не відповідає, перевірте 24 В, UART та адресу 0");
+  dual.configure(config.feed, config.pathMm);
+  dual.restore(Saved::unpack(store.getUChar("dual", Saved().pack())));
+  applyDrivers();
+  shell.event("boot", "список команд: help");
+  for (int i = 0; i < 2; i++) shell.event("driver", i, dual.ready[i] ? "відповідає" : "не відповідає, перевірте 24 В, UART та адресу");
   web::begin();
   web::config = config;
   web::net = net;
@@ -219,8 +257,8 @@ void setup() {
 
 void loop() {
   static uint32_t last = micros();
-  static float buttonS = 0, buttonBS = 0, bootS = 0;
-  static bool button = false, buttonB = false, boot = false;
+  static float buttonS[2] = {0, 0}, bootS = 0;
+  static bool button[2] = {false, false}, boot = false;
   static Buttons buttons;
   static BootButton bootButton;
   static Wifi wifiShown = Wifi::Off;
@@ -230,13 +268,13 @@ void loop() {
   last = us;
 
   float vr = volts(HALL_REAR), vf = volts(HALL_FRONT), pos = 0;
-  bool raw = digitalRead(BUTTON) == LOW;
-  buttonS = raw == button ? 0 : buttonS + dt;
-  if (buttonS > 0.03f) { button = raw; buttonS = 0; }
-  raw = digitalRead(BUTTON_B) == LOW;
-  buttonBS = raw == buttonB ? 0 : buttonBS + dt;
-  if (buttonBS > 0.03f) { buttonB = raw; buttonBS = 0; }
-  if (buttons.update(dt, button, buttonB)) feeder.setAutomatic(!feeder.automatic);  // самій кнопці B поки нічим керувати
+  bool raw;
+  for (int i = 0; i < 2; i++) {
+    raw = digitalRead(BUTTON[i]) == LOW;
+    buttonS[i] = raw == button[i] ? 0 : buttonS[i] + dt;
+    if (buttonS[i] > 0.03f) { button[i] = raw; buttonS[i] = 0; }
+  }
+  bool chord = buttons.update(dt, button[0], button[1]);
 
   raw = digitalRead(BOOT) == LOW;
   bootS = raw == boot ? 0 : bootS + dt;
@@ -257,38 +295,46 @@ void loop() {
     shell.event("wifi", text);
   }
 
-  bool filament = digitalRead(SWITCH_IN) == FILAMENT_LEVEL;
-  bool common = digitalRead(SWITCH_COMMON) == FILAMENT_LEVEL;
-  bool posOk = config.carriage.position(vr, vf, pos);
-  float fed = fedMm();
-  now = {pos, now.speed, fed, vr, vf, posOk, filament, driverOk, button, wifiShown, common};
+  bool hall = vr > HALL_ALIVE && vf > HALL_ALIVE;
+  bool posOk = hall && config.carriage.position(vr, vf, pos);
+  DualIn in = {{digitalRead(SWITCH_IN[0]) == FILAMENT_LEVEL, digitalRead(SWITCH_IN[1]) == FILAMENT_LEVEL}, digitalRead(SWITCH_COMMON) == FILAMENT_LEVEL,
+               {buttons.a, buttons.b}, posOk, pos, {fedMm(0), fedMm(1)}};
+  now = {in, vr, vf, {dual.speed[0], dual.speed[1]}, {dual.ready[0], dual.ready[1]}, wifiShown, hall};
+  now.in.button[0] = button[0];
+  now.in.button[1] = button[1];
   for (int i = 0; i < 64 && Serial.available(); i++) shell.put(Serial.read());
   shell.tick();
   httpShell.tick();
-
-  // До руху, бо запис гальмує кроки. Режим змінився під час руху: запишемо після зупинки.
-  if (feeder.automatic != savedAuto && stepRate == 0) store.putBool("auto", savedAuto = feeder.automatic);
-
-  float v = feeder.update(dt, filament, common, buttons.a && driverOk, posOk, pos, fed);
-
-  bool on = driverOk && feeder.motorOn();
-  if (!on) v = 0;
-  now.speed = v;
-  uint32_t rate = (uint32_t)(fabsf(v) * stepsPerMm);
-  int dir = v < 0 ? -1 : 1;
-  if (rate && dir != stepDir) {  // напрямок міняємо лише між кроками
-    stepRate = 0;
-    delayMicroseconds(60);
-    setDir(dir);
+  if (chord) {
+    if (const char* why = dual.setAutomatic(!dual.automatic(), in)) shell.event("refused", why);
   }
-  stepRate = rate;
-  digitalWrite(PIN_EN, on ? LOW : HIGH);
+
+  dual.update(dt, in);
+  for (int i = 0; i < 2; i++) {
+    Motor& m = motors[i];
+    bool on = dual.motorOn(i);
+    float v = on ? dual.speed[i] : 0;
+    uint32_t rate = (uint32_t)(fabsf(v) * stepsPerMm);
+    int dir = v < 0 ? -1 : 1;
+    if (rate && dir != m.dir) {  // напрямок міняємо лише між кроками
+      m.rate = 0;
+      delayMicroseconds(60);
+      setDir(i, dir);
+    }
+    m.rate = rate;
+    digitalWrite(PIN_EN[i], on ? LOW : HIGH);
+  }
+  digitalWrite(SIGNAL, dual.signal != (config.signalInvert > 0.5f) ? LOW : HIGH);  // HIGH: оптрон відкритий
+  // Записуємо до першого кроку нової нитки, dual сам тримає мотори, доки не запишемо.
+  if (dual.needWrite() && still()) store.putUChar("dual", dual.flash = dual.saved().pack());
+  watchDrivers();
 
   // Обмін зі сторінкою. Швидкості діють одразу, струм, напрямок і режим після зупинки мотора.
   bool fresh = false, request = false;
   static char line[sizeof web::line];
   if (xSemaphoreTake(web::lock, 0)) {
-    web::live = {feeder.state, pos, v, fed, posOk, filament, driverOk, common, feeder.automatic, feeder.forgotten()};
+    web::live = {{dual.ch[0].state, dual.ch[1].state}, dual.automatic() ? dual.swap.state : Swap::Run, now.in, {dual.speed[0], dual.speed[1]},
+                 {dual.ready[0], dual.ready[1]}, dual.automatic(), dual.forgotten(), dual.signal, hall, dual.waiting(), dual.now.active};
     if (web::changed) { config = web::config; web::changed = false; fresh = true; }
     else if (toPage) { web::config = config; toPage = false; }
     if (web::usersChanged) { web::usersChanged = false; usersUnsaved = true; }
@@ -299,7 +345,7 @@ void loop() {
     if (web::job == web::Job::Waiting) { strcpy(line, web::line); httpShell.role = web::lineRole; strcpy(httpShell.who, web::lineUser); web::job = web::Job::Running; request = true; }
     xSemaphoreGive(web::lock);
   }
-  if (fresh) { feeder.cfg = config.feed; newDriver = unsaved = true; }
+  if (fresh) { dual.configure(config.feed, config.pathMm); newDriver = unsaved = true; }
   if (request) {
     http.out = "";
     http.open = true;
@@ -311,13 +357,13 @@ void loop() {
     web::job = web::Job::Done;
     xSemaphoreGive(web::lock);
   }
-  if (newDriver && stepRate == 0) applyDriver();
-  if (unsaved && stepRate == 0) saveAll();
-  if (netUnsaved && stepRate == 0) saveNet();
-  if (usersUnsaved && stepRate == 0) saveUsers();
+  if (newDriver && still()) applyDrivers();
+  if (unsaved && still()) saveAll();
+  if (netUnsaved && still()) saveNet();
+  if (usersUnsaved && still()) saveUsers();
 
   static Color shown = {1, 2, 3};  // неможливий колір, щоб перший раз записати
-  Color c = light(showOf(feeder, driverOk), bootButton.hint, millis(), config.brightness / 100);
+  Color c = light(showOf(dual, now.in.common, now.in.filament, dual.ready), bootButton.hint, millis(), config.brightness / 100);
   if (!(c == shown)) {
     shown = c;
     rgbLedWriteOrdered(LIGHT, LED_COLOR_ORDER_GRB, c.r, c.g, c.b);

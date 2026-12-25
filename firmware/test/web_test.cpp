@@ -12,12 +12,12 @@ struct Board {
   int room() { return 0; }
   bool linked() { return true; }
   bool streams() { return false; }
-  Snapshot snapshot() { return {0.5f, 0, 0, 0, 0, true, true, true, false, Wifi::Ap, true}; }
-  bool reg(uint8_t, uint32_t& v) { v = 0; return true; }
+  Snapshot snapshot() { return {{{true, false}, true, {false, false}, true, 0.5f, {0, 0}}, 1.6f, 1.6f, {0, 0}, {true, true}, Wifi::Ap, true}; }
+  bool reg(int, uint8_t, uint32_t& v) { v = 0; return true; }
   const char* trouble(uint32_t) { return ""; }
   void changed() {}
   bool calibrate(char) { return true; }
-  bool driver() { return true; }
+  bool driver(int) { return true; }
   void wifi(const cli::Request&) {}
   WifiInfo wifiInfo() { return {Wifi::Ap, "x", "", false}; }
   Users users() { return web::users; }
@@ -27,9 +27,9 @@ struct Board {
     return ::editUser(web::users, r.what, r.user, r.role, s, r.name, me);
   }
 } board;
-Feeder feeder;
+Dual dual;
 Config config;
-Shell<Board> shell(board, feeder, config);
+Shell<Board> shell(board, dual, config);
 
 typedef std::map<std::string, std::string> Args;
 std::string sid;  // чий браузер
@@ -65,7 +65,8 @@ bool act(const char* what, const char* name, Args more = {}) {
 int main() {
   shell.setJson();
   mainLoop = [] {
-    feeder.update(0.1f, true, true, false, true, 0.5f, 0);
+    dual.update(0.1f, board.snapshot().in);
+    dual.flash = dual.saved().pack();
     if (web::job != web::Job::Waiting) return;
     board.out = "";
     shell.role = web::lineRole;
@@ -93,7 +94,7 @@ int main() {
 
   // ролі: сторінки й команди
   struct { const char *name, *pass; int level; } people[] = {{"vera", "1111", 1}, {"oleh", "2222", 2}, {"eva", "3333", 3}, {"admin", "admin", 4}};
-  struct { const char* line; int need; } lines[] = {{"status", 1}, {"ping", 1}, {"jog", 2}, {"stop", 2}, {"auto", 2}, {"stop", 2}, {"get", 3}, {"set run 0.5", 3},
+  struct { const char* line; int need; } lines[] = {{"status", 1}, {"ping", 1}, {"jog", 2}, {"stop", 2}, {"auto", 2}, {"stop", 2}, {"a jog", 2}, {"stop", 2}, {"a feed 1 10", 3}, {"stop", 2}, {"get", 3}, {"set run 0.5", 3},
       {"feed 1 10", 3}, {"stop", 2}, {"cal zero", 3}, {"regs", 3}, {"defaults", 3}, {"driver", 3}, {"wifi", 4}, {"wifi off", 4}, {"user", 4}, {"user off vera", 4}, {"user on vera", 4}};
   for (auto& p : people) {
     assert(login(p.name, p.pass));
@@ -105,7 +106,7 @@ int main() {
     for (auto& l : lines) {
       bool good = ok(l.line);
       if (good != (p.level >= l.need)) { printf("%s: %s -> %s\n", p.name, l.line, run(l.line).c_str()); return 1; }
-      if (feeder.motorOn()) mainLoop();
+      if (dual.motorOn(0)) mainLoop();
     }
   }
   // чужа сторінка

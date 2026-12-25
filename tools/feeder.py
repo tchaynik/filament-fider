@@ -5,7 +5,7 @@
   python tools/feeder.py get [НАЗВА]
   python tools/feeder.py set run 0.55
   python tools/feeder.py log --seconds 20            стан у CSV, теку logs створить сам
-  python tools/feeder.py feed 100 15 --near          рух: лише коли біля стенда хтось є
+  python tools/feeder.py feed 100 15 --near          рух: лише коли біля стенда хтось є (канал B: --channel b)
   python tools/feeder.py auto --seconds 30 --near    подача за кареткою, потім стоп
   python tools/feeder.py stop
   python tools/feeder.py raw "regs"                  будь-яка команда прошивки
@@ -45,6 +45,13 @@ SESSIONS = Path.home() / ".feeder-sessions.json"  # лише тимчасові 
 
 class FeederError(Exception):
     pass
+
+
+def trouble(m):
+    """Автоматика вимкнулась або стала через помилку."""
+    what, detail = m.get("event"), m.get("detail", "")
+    return (what == "mode" and detail != "автоматика") or (what == "state" and detail[2:] in ("JAM", "NO_SENSOR", "NOT_LOADED")) \
+        or (what == "swap" and detail in ("NOT_REACHED", "SLIP", "NO_SENSOR"))
 
 
 def need_serial():
@@ -186,11 +193,11 @@ class Feeder:
                 return m
         return None
 
-    def feed(self, mm, speed=10):
+    def feed(self, mm, speed=10, channel="a"):
         """Подає mm і чекає на кінець. Повертає подію: move_ok або move_stopped."""
         try:
-            self.send(f"feed {mm:g} {speed:g}")
-            m = self.listen(abs(mm) / min(speed, 5) + 10, lambda m: m.get("event") in ("move_ok", "move_stopped"))
+            self.send(f"{channel} feed {mm:g} {speed:g}")
+            m = self.listen(abs(mm) / min(speed, 5) + 10, lambda m: m.get("event") in ("move_ok", "move_stopped") and m["detail"][0] == channel.upper())
         except BaseException:
             self._stop_quietly()
             raise
@@ -203,7 +210,7 @@ class Feeder:
         """Подача за кареткою, наприкінці завжди стоп."""
         try:
             self.send("auto on")
-            self.listen(seconds, lambda m: m.get("event") == "state" and m["detail"] in ("JAM", "NO_SENSOR", "DONE", "EMPTY"))
+            self.listen(seconds, trouble)
             return self.send("status")
         finally:
             self._stop_quietly()
@@ -282,9 +289,12 @@ class HttpFeeder(Feeder):
             s = self.send("status")
             if self.on_state:
                 self.on_state(s)
-            events = [{"type": "event", "event": "state", "detail": s["state"]}]
-            if s["state"] != "MANUAL" and s["move"]:
-                events.append({"type": "event", "event": "move_ok" if s["move_ok"] else "move_stopped", "detail": s["move"]})
+            events = [("mode", "автоматика" if s["auto"] else "ручний режим"), ("swap", s["swap"])]
+            for c in "ab":
+                events.append(("state", f"{c.upper()} {s['state_' + c]}"))
+                if s["state_" + c] != "MANUAL" and s["move_" + c]:
+                    events.append(("move_ok" if s["move_ok_" + c] else "move_stopped", f"{c.upper()} {s['move_' + c]}"))
+            events = [{"type": "event", "event": e, "detail": d} for e, d in events]
             for m in events:
                 if until and until(m):
                     return m
@@ -330,6 +340,7 @@ def main():
     q = sub.add_parser("feed")
     q.add_argument("mm", type=float)
     q.add_argument("speed", type=float, nargs="?", default=10)
+    q.add_argument("--channel", choices=("a", "b"), default="a")
     q.add_argument("--near", action="store_true", help="біля стенда хтось є і готовий вимкнути 24 В")
     q = sub.add_parser("auto")
     q.add_argument("--seconds", type=float, default=30)
@@ -386,7 +397,7 @@ def main():
     show = lambda m: print(json.dumps(m, ensure_ascii=False), file=sys.stderr)
     with HttpFeeder(a.host, on_event=show) if a.host else Feeder(a.port, on_event=show) as f:
         if a.cmd == "feed":
-            r = f.feed(a.mm, a.speed)
+            r = f.feed(a.mm, a.speed, a.channel)
             print(json.dumps(f.send("status"), ensure_ascii=False, indent=1))
             if r["event"] != "move_ok":
                 raise FeederError(r["detail"])

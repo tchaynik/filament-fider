@@ -12,6 +12,8 @@ struct Config {
   float mmPerRev = 6.9f;  // нитки за оберт мотора екструдера K1 (rotation_distance у прошивці K1)
   float stealth = 0;      // 1: StealthChop, лише в ньому видно навантаження. 0: SpreadCycle, як у K1
   float brightness = 40;  // індикатор, %
+  float pathMm = 1080;    // від спільного датчика до шестерень екструдера принтера, виміряти на місці
+  float signalInvert = 0; // 0: оптрон відкритий, поки нитка є. 1: навпаки
   Carriage carriage;      // калібрування каретки
 };
 
@@ -40,6 +42,8 @@ inline const Field FIELDS[] = {
     {"rf", "Передній датчик без магніта, В", 0, 3.3f, 0.001f, [](Config& c) -> float& { return c.carriage.restFront; }, false},
     {"a0", "Каретка позаду, відношення датчиків", -1, 1, 0.001f, [](Config& c) -> float& { return c.carriage.atRear; }, false},
     {"a1", "Каретка попереду, відношення датчиків", -1, 1, 0.001f, [](Config& c) -> float& { return c.carriage.atFront; }, false},
+    {"path", "Від виходу подавача до екструдера принтера, мм", 100, 5000, 10, [](Config& c) -> float& { return c.pathMm; }},
+    {"siginv", "Сигнал принтеру навпаки (0 або 1)", 0, 1, 1, [](Config& c) -> float& { return c.signalInvert; }},
 };
 
 // Приймає і крапку, і кому. Хибний текст не змінює значення, а завеликі числа обрізає.

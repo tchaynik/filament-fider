@@ -1,6 +1,6 @@
 // Логіка заміни котушки: стара нитка закінчується, нова її наздоганяє.
 // Кінець старої нитки визначає спільний датчик. Датчик каналу лише каже, що канал порожній.
-// Поки перевірена лише в симуляції (test/swap_sim.cpp) і до прошивки стенда не під'єднана.
+// Канали до неї під'єднує dual.h. Перевірено лише в симуляції: test/swap_sim.cpp, test/dual_sim.cpp.
 #pragma once
 #include <math.h>
 #include <stdint.h>
@@ -164,8 +164,9 @@ class Swapper {
   }
 
   bool fault() const { return state >= Swap::NotReached; }
-  // Поки true, Feeder::swapping: кнопка заправляє канал лише до його датчика.
-  bool busy() const { return state != Swap::Run && state != Swap::Done; }
+  // Новою ниткою керує заміна. Кнопка тоді заправляє канал лише до його датчика.
+  bool busy() const { return state != Swap::Run && state != Swap::TailOut && state != Swap::Done; }
+  bool moving() const { return state >= Swap::Chase && state <= Swap::Nudge; }
 
  private:
   bool back_ = false;

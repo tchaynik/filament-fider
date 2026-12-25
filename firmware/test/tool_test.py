@@ -20,10 +20,11 @@ board = subprocess.Popen([sys.argv[1]], stdin=a, stdout=a)
 try:
     port = os.ttyname(b)
     with feeder.Feeder(port, log=False) as f:
-        assert f.send("status")["state"] == "EMPTY"
-        assert len(f.send("get")) == 17
+        f.listen(0.3)  # датчики проходять фільтр
+        assert f.send("status")["state_a"] == "EMPTY"
+        assert len(f.send("get")) == 19
         assert f.send("set run 9")["run"]["value"] == 0.7  # межа струму діє
-        for wrong in ("set nope 1", "feed 9999", "дурниця", "x" * 200):
+        for wrong in ("set nope 1", "feed 9999", "дурниця", "b status", "c feed 5", "b feed 100", "x" * 200):
             try:
                 f.send(wrong, timeout=1)
             except feeder.FeederError:
@@ -32,7 +33,8 @@ try:
         f.listen(0.3)
         t = time.monotonic()
         assert f.feed(30, 10)["event"] == "move_ok" and 3 < time.monotonic() - t < 4
-        assert abs(f.send("status")["fed"] - 30) < 0.1
+        assert abs(f.send("status")["fed_a"] - 30) < 0.1
+        assert f.feed(-10, 10, "b")["event"] == "move_ok" and abs(f.send("status")["fed_b"] + 10) < 0.1
         rows = []
         f.on_state = rows.append
         f.send("watch 50")
@@ -44,13 +46,13 @@ try:
         f.listen(0.2)
         time.sleep(3)
         s = f.send("status")
-        assert s["state"] == "EMPTY" and 30 < s["fed"] < 55, s
-        assert f.auto(1)["state"] == "FEED"
-        assert f.send("status")["state"] == "EMPTY"
+        assert s["state_a"] == "EMPTY" and 30 < s["fed_a"] < 55, s
+        assert f.auto(1)["state_a"] == "FEED"
+        assert f.send("status")["state_a"] == "EMPTY" and not f.send("status")["auto"]
     tool = [sys.executable, feeder.__file__, "--port", port]
     run = lambda *x: subprocess.run(tool + list(x), capture_output=True, text=True)
     r = run("status")
-    assert r.returncode == 0 and '"state": "EMPTY"' in r.stdout, r
+    assert r.returncode == 0 and '"state_a": "EMPTY"' in r.stdout, r
     assert run("feed", "10").returncode == 1  # без --near не рухається
     assert run("raw", "feed 10").returncode == 1
     assert run("set", "nope", "1").returncode == 1
@@ -103,9 +105,10 @@ try:
     feeder.login(host, "admin", "a& b")
     assert "b" not in feeder.SESSIONS.read_text()
     with feeder.HttpFeeder(host) as f:
-        fed = f.send("status")["fed"]
-        assert f.feed(10, 10)["event"] == "move_ok" and abs(f.send("status")["fed"] - fed - 10) < 0.1
-        assert f.auto(1)["state"] == "FEED" and f.send("status")["state"] == "EMPTY"
+        fed = f.send("status")["fed_a"]
+        assert f.feed(10, 10)["event"] == "move_ok" and abs(f.send("status")["fed_a"] - fed - 10) < 0.1
+        assert f.feed(-5, 10, "b")["event"] == "move_ok"
+        assert f.auto(1)["state_a"] == "FEED" and f.send("status")["state_a"] == "EMPTY"
         f.send('wifi client "a \\"b" 12345678')
         assert f.send("wifi")["ssid"] == 'a "b'
     web.shutdown()

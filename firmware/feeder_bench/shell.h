@@ -9,12 +9,15 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include "cli.h"
+#include "dual.h"
 
 struct Snapshot {
-  float pos, speed, fed, hallRear, hallFront;
-  bool posOk, filament, driver, button;
+  DualIn in;  // датчики, кнопки, каретка й лічильники подачі
+  float hallRear, hallFront;
+  float speed[2];
+  bool driver[2];
   Wifi wifi;
-  bool common;  // спільний датчик бачить нитку
+  bool hall;  // обидва датчики Холла під'єднані
 };
 
 struct WifiInfo { Wifi mode; const char *ssid, *address; bool client; };
@@ -24,7 +27,7 @@ class Shell {
  public:
   static const uint32_t PING_MS = 2000;  // у режимі json ручна подача зупиняється, якщо стільки немає жодного рядка
 
-  Shell(Board& b, Feeder& f, Config& c) : b_(b), f_(f), c_(c) {}
+  Shell(Board& b, Dual& d, Config& c) : b_(b), d_(d), c_(c) {}
 
   void setJson() { json_ = true; }
   // Хто надіслав наступний рядок. Через USB ім'я порожнє.
@@ -42,17 +45,24 @@ class Shell {
   void tick() {
     uint32_t now = b_.ms();
     bool lost = !b_.linked() || ((json_ || !b_.streams()) && now - heard_ > PING_MS);
-    if (f_.state == State::Manual && mine_ && lost) {
-      f_.stop();
-      event("link_lost", "зв'язок зник, ручну подачу зупинено");
+    for (int i = 0; i < 2; i++) {
+      Feeder& f = d_.ch[i];
+      if (f.state == State::Manual && mine_[i] && lost) {
+        if (d_.now.active == i) d_.stop(); else f.stop();
+        event("link_lost", "зв'язок зник, ручну подачу зупинено");
+      }
+      if (f.state != State::Manual) mine_[i] = false;
+      if (f.state != last_[i]) { last_[i] = f.state; event("state", i, name(f.state)); }
+      if (f.moveEnd != end_[i]) {
+        MoveEnd e = end_[i] = f.moveEnd;
+        if (e != MoveEnd::None && e != MoveEnd::Running) event(e == MoveEnd::Ok ? "move_ok" : "move_stopped", i, text(e));
+      }
     }
-    if (f_.state != State::Manual) mine_ = false;
-    if (f_.state != last_) { last_ = f_.state; event("state", name(last_)); }
-    if (f_.automatic != auto_) { auto_ = f_.automatic; event("mode", auto_ ? "автоматика" : "ручний режим"); }
-    if (f_.moveEnd != end_) {
-      end_ = f_.moveEnd;
-      if (end_ != MoveEnd::None && end_ != MoveEnd::Running) event(end_ == MoveEnd::Ok ? "move_ok" : "move_stopped", text(end_));
-    }
+    if (d_.automatic() != auto_) { auto_ = d_.automatic(); event("mode", auto_ ? "автоматика" : "ручний режим"); }
+    Swap s = swapState();
+    if (s != swap_) { swap_ = s; event("swap", name(s)); }
+    if (d_.now.active != active_) { active_ = d_.now.active; event("active", channel(active_)); }
+    if (d_.signal != signal_) { signal_ = d_.signal; event("signal", signal_ ? "принтеру: нитки немає" : "принтеру: нитка є"); }
     if (period_ && now - sent_ >= period_ && b_.room() > 400) { sent_ = now; telemetry(); }
   }
 
@@ -60,16 +70,23 @@ class Shell {
     if (json_) out("{\"type\":\"event\",\"ms\":%lu,\"event\":\"%s\",\"detail\":\"%s\"}\n", (unsigned long)b_.ms(), what, detail);
     else if (!plot_) out("* %s: %s\n", what, detail);
   }
+  void event(const char* what, int ch, const char* detail) {
+    char t[80];
+    snprintf(t, sizeof t, "%c %s", 'A' + ch, detail);
+    event(what, t);
+  }
 
  private:
   Board& b_;
-  Feeder& f_;
+  Dual& d_;
   Config& c_;
   cli::Line line_;
-  State last_ = State::Empty;
-  bool auto_ = false;
-  MoveEnd end_ = MoveEnd::None;
-  bool json_ = false, plot_ = false, mine_ = false;
+  State last_[2] = {State::Empty, State::Empty};
+  MoveEnd end_[2] = {MoveEnd::None, MoveEnd::None};
+  bool mine_[2] = {false, false};  // ручну подачу почато звідси
+  Swap swap_ = Swap::Run;
+  int8_t active_ = -1;
+  bool auto_ = false, signal_ = false, json_ = false, plot_ = false;
   uint32_t period_ = 0, sent_ = 0, heard_ = 0;
   long id_ = -1;
   const char* cmd_ = "";
@@ -99,57 +116,83 @@ class Shell {
   void beginData() { open(); if (json_) out("\"ok\":true,\"data\":{"); }
   void endData() { out(json_ ? "}}\n" : "OK\n"); }
 
-  bool load(int& sg, int& cs) {
+  static const char* channel(int i) { return i < 0 ? "?" : i ? "B" : "A"; }
+  Swap swapState() const { return d_.automatic() ? d_.swap.state : Swap::Run; }
+
+  bool load(int ch, int& sg, int& cs) {
     uint32_t v;
-    if (c_.stealth < 0.5f || !b_.reg(tmcSg, v)) return false;
+    if (c_.stealth < 0.5f || !b_.reg(ch, tmcSg, v)) return false;
     sg = v & 1023;
-    if (!b_.reg(tmcStatus, v)) return false;
+    if (!b_.reg(ch, tmcStatus, v)) return false;
     cs = v >> 16 & 31;
     return true;
   }
   static const uint8_t tmcSg = 0x41, tmcStatus = 0x6F;
 
   void fields(const Snapshot& s) {
-    out("\"ms\":%lu,\"state\":\"%s\",\"auto\":%d,\"forgotten\":%d,\"filament\":%d,\"common\":%d,\"carriage\":%.3f,\"carriage_ok\":%d,\"speed\":%.2f,\"fed\":%.2f,"
-        "\"hall_rear\":%.3f,\"hall_front\":%.3f,\"driver\":%d",
-        (unsigned long)b_.ms(), name(f_.state), f_.automatic, f_.forgotten(), s.filament, s.common, s.pos, s.posOk, s.speed, s.fed, s.hallRear, s.hallFront, s.driver);
+    out("\"ms\":%lu,\"auto\":%d,\"forgotten\":%d,\"active\":\"%s\",\"swap\":\"%s\",\"signal\":%d,\"common\":%d,\"carriage\":%.3f,\"carriage_ok\":%d,"
+        "\"hall\":%d,\"hall_rear\":%.3f,\"hall_front\":%.3f,\"waiting\":%d",
+        (unsigned long)b_.ms(), d_.automatic(), d_.forgotten(), channel(d_.now.active), name(swapState()), d_.signal, s.in.common, s.in.pos, s.in.posOk,
+        s.hall, s.hallRear, s.hallFront, d_.waiting());
+    for (int i = 0; i < 2; i++) {
+      char c = 'a' + i;
+      out(",\"state_%c\":\"%s\",\"filament_%c\":%d,\"speed_%c\":%.2f,\"fed_%c\":%.2f,\"driver_%c\":%d", c, name(d_.ch[i].state), c, s.in.filament[i],
+          c, s.speed[i], c, s.in.fed[i], c, s.driver[i]);
+    }
   }
 
   void telemetry() {
     Snapshot s = b_.snapshot();
-    int sg = 0, cs = 0;
-    bool l = (plot_ || json_) && period_ >= 50 && s.driver && load(sg, cs);
+    int ch = d_.owner() == 1, sg = 0, cs = 0;  // навантаження того мотора, чия нитка в трубці
+    bool l = (plot_ || json_) && period_ >= 50 && s.driver[ch] && load(ch, sg, cs);
     if (json_) {
       out("{\"type\":\"state\",");
       fields(s);
       if (l) out(",\"load\":%d,\"cs\":%d", sg, cs);
       out("}\n");
     } else if (plot_) {
-      out("каретка:%.3f,швидкість:%.2f", s.pos, s.speed);
+      out("каретка:%.3f,швидкість_A:%.2f,швидкість_B:%.2f", s.in.pos, s.speed[0], s.speed[1]);
       if (l) out(",навантаження:%.3f", sg / 1023.0f);
       out("\n");
     } else {
-      out("%s нитка=%d каретка=%.2f%s швидкість=%.1f подано=%.0f холл=%.2f/%.2f\n", name(f_.state), s.filament, s.pos,
-          s.posOk ? "" : "?", s.speed, s.fed, s.hallRear, s.hallFront);
+      for (int i = 0; i < 2; i++)
+        out("%c %s нитка=%d швидкість=%.1f подано=%.0f | ", 'A' + i, name(d_.ch[i].state), s.in.filament[i], s.speed[i], s.in.fed[i]);
+      out("C=%d каретка=%.2f%s заміна=%s\n", s.in.common, s.in.pos, s.in.posOk ? "" : "?", name(swapState()));
     }
   }
 
   void status() {
     Snapshot s = b_.snapshot();
-    uint32_t v = 0;
-    bool okReg = s.driver && b_.reg(tmcStatus, v);
+    const char* trouble[2];
+    for (int i = 0; i < 2; i++) {
+      uint32_t v = 0;
+      trouble[i] = s.driver[i] && b_.reg(i, tmcStatus, v) ? b_.trouble(v) : "";
+    }
     beginData();
     if (json_) {
       fields(s);
-      out(",\"move\":\"%s\",\"move_ok\":%d,\"button\":%d,\"wifi\":\"%s\",\"driver_trouble\":\"%s\"", text(f_.moveEnd), f_.moveEnd == MoveEnd::Ok, s.button, name(s.wifi), okReg ? b_.trouble(v) : "");
+      for (int i = 0; i < 2; i++) {
+        char c = 'a' + i;
+        MoveEnd e = d_.ch[i].moveEnd;
+        out(",\"move_%c\":\"%s\",\"move_ok_%c\":%d,\"button_%c\":%d,\"driver_trouble_%c\":\"%s\"", c, text(e), c, e == MoveEnd::Ok, c, s.in.button[i], c, trouble[i]);
+      }
+      out(",\"wifi\":\"%s\"", name(s.wifi));
     } else {
-      out("Стан:       %s, %s%s\nНитка:      %s, на виході %s\n", name(f_.state), f_.automatic ? "автоматика" : "ручний режим",
-          f_.forgotten() ? ", а принтер уже тягне нитку: auto on" : "", s.filament ? "є" : "немає", s.common ? "є" : "немає");
-      out("Каретка:    %.0f%%%s, датчики %.3f / %.3f В\n", s.pos * 100, s.posOk ? "" : " (магніта не видно)", s.hallRear, s.hallFront);
-      out("Швидкість:  %.1f мм/с, подано %.1f мм\n", s.speed, s.fed);
-      if (f_.moveEnd != MoveEnd::None) out("Ручна подача: %s\n", text(f_.moveEnd));
-      out("Драйвер:    %s%s%s\n", s.driver ? "відповідає" : "не відповідає", okReg && *b_.trouble(v) ? ", " : "", okReg ? b_.trouble(v) : "");
-      out("Кнопка: %d, Wi-Fi: %s, працює %lu с\n", s.button, name(s.wifi), (unsigned long)(b_.ms() / 1000));
+      out("Режим:      %s%s, нитка в трубці з каналу %s\n", d_.automatic() ? "автоматика" : "ручний",
+          d_.forgotten() ? ", а принтер уже тягне нитку: auto on" : "", channel(d_.now.active));
+      if (d_.waiting()) out("            автоматика продовжить, щойно з'являться драйвер і каретка\n");
+      if (swapState() != Swap::Run) out("Заміна:     %s\n", name(swapState()));
+      for (int i = 0; i < 2; i++) {
+        MoveEnd e = d_.ch[i].moveEnd;
+        out("Канал %c:    %s, %s, %.1f мм/с, подано %.1f мм, кнопка %d\n", 'A' + i, name(d_.ch[i].state), s.in.filament[i] ? "нитка є" : "нитки немає",
+            s.speed[i], s.in.fed[i], s.in.button[i]);
+        out("            драйвер %s%s%s", s.driver[i] ? "відповідає" : "не відповідає", *trouble[i] ? ", " : "", trouble[i]);
+        if (e != MoveEnd::None) out(", ручна подача: %s", text(e));
+        out("\n");
+      }
+      out("Вихід C:    %s, сигнал принтеру: %s\n", s.in.common ? "нитка є" : "нитки немає", d_.signal ? "нитки немає" : "нитка є");
+      out("Каретка:    %.0f%%%s, датчики %.3f / %.3f В\n", s.in.pos * 100, s.in.posOk ? "" : s.hall ? " (магніта не видно)" : " (датчиків Холла немає)", s.hallRear, s.hallFront);
+      out("Wi-Fi:      %s, працює %lu с\n", name(s.wifi), (unsigned long)(b_.ms() / 1000));
     }
     endData();
   }
@@ -167,7 +210,7 @@ class Shell {
       line = e;
     }
     cli::Request r = cli::parse(line);
-    if (sscanf(line, " %11[a-zA-Z01]", word_) != 1) strcpy(word_, "?");
+    if (sscanf(line, " %*1[abAB]%*1[ \t] %11[a-zA-Z01]", word_) != 1 && sscanf(line, " %11[a-zA-Z01]", word_) != 1) strcpy(word_, "?");
     cmd_ = word_;
     using cli::Op;
     if (role < cli::need(r.op)) return reply("для вашої ролі ця команда закрита");
@@ -189,23 +232,19 @@ class Shell {
         plot_ = r.op == Op::Plot && r.a > 0;
         period_ = (uint32_t)r.a;
         return reply();
-      case Op::Stop: f_.stop(); return reply();
-      case Op::Auto:
-        if (r.what && !b_.snapshot().driver) return reply("драйвер не відповідає");
-        return reply(f_.setAutomatic(r.what) ? nullptr : "нитка ще не в трубці, спершу заправте її");
-      case Op::Jog: {
+      case Op::Stop: d_.stop(); return reply();
+      case Op::Auto: {
         Snapshot s = b_.snapshot();
-        if (!s.driver) return reply("драйвер не відповідає");
-        float mm = c_.feed.jogSpeed;  // близько секунди руху
-        const char* why = f_.move(mm < 20 ? mm : 20, c_.feed.jogSpeed, s.posOk, s.fed);
-        if (!why) { mine_ = true; end_ = MoveEnd::Running; }
-        return reply(why);
+        if (r.what && !s.driver[0] && !s.driver[1]) return reply("драйвер не відповідає");
+        return reply(d_.setAutomatic(r.what, s.in));
       }
+      case Op::Jog:
       case Op::Feed: {
         Snapshot s = b_.snapshot();
-        if (!s.driver) return reply("драйвер не відповідає");
-        const char* why = f_.move(r.a, r.b, s.posOk, s.fed);
-        if (!why) { mine_ = true; end_ = MoveEnd::Running; }
+        if (!s.driver[r.ch]) return reply("драйвер не відповідає");
+        float v = c_.feed.jogSpeed;  // jog: близько секунди руху
+        const char* why = r.op == Op::Jog ? d_.move(r.ch, v < 20 ? v : 20, v, s.in) : d_.move(r.ch, r.a, r.b, s.in);
+        if (!why) { mine_[r.ch] = true; end_[r.ch] = MoveEnd::Running; }
         return reply(why);
       }
       case Op::Get:
@@ -228,8 +267,8 @@ class Shell {
       }
       case Op::Cal: return reply(b_.calibrate(r.what) ? nullptr : "магніта не видно");
       case Op::Driver:
-        if (f_.motorOn()) return reply("спершу stop");
-        return reply(b_.driver() ? nullptr : "немає відповіді, перевірте 24 В, UART та адресу 0");
+        if (d_.motorOn(0) || d_.motorOn(1)) return reply("спершу stop");
+        return reply(b_.driver(r.ch) ? nullptr : r.ch ? "немає відповіді, перевірте 24 В, UART та адресу 1" : "немає відповіді, перевірте 24 В, UART та адресу 0");
       case Op::Regs:
       case Op::RegRead: {
         beginData();
@@ -237,7 +276,7 @@ class Shell {
         for (const cli::Reg& g : cli::REGS) {
           uint32_t v;
           if (r.op == Op::RegRead && g.addr != r.reg) continue;
-          bool ok = b_.reg(g.addr, v);
+          bool ok = b_.reg(r.ch, g.addr, v);
           if (json_) ok ? out("%s\"%s\":%lu", first ? "" : ",", g.name, (unsigned long)v) : out("%s\"%s\":null", first ? "" : ",", g.name);
           else ok ? out("%-10s 0x%08lX\n", g.name, (unsigned long)v) : out("%-10s немає відповіді\n", g.name);
           first = false;
@@ -247,7 +286,7 @@ class Shell {
       case Op::Load: {
         int sg, cs;
         if (c_.stealth < 0.5f) return reply("спершу set stealth 1");
-        if (!load(sg, cs)) return reply("драйвер не відповідає");
+        if (!load(r.ch, sg, cs)) return reply("драйвер не відповідає");
         beginData();
         if (json_) out("\"load\":%d,\"cs\":%d", sg, cs);
         else out("SG_RESULT %d (менше означає більше навантаження), струм %d з 31\n", sg, cs);

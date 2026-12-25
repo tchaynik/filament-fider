@@ -1,7 +1,7 @@
 // Індикатор режиму: один адресний RGB-світлодіод. Без Arduino, щоб перевірити на ПК.
 // Режими різняться не лише кольором, а й блиманням: червоний і зелений розрізняють не всі.
 #pragma once
-#include "feeder.h"
+#include "dual.h"
 #include "net.h"
 
 struct Color {
@@ -51,11 +51,15 @@ inline Color light(Show show, Hint hint, uint32_t ms, float brightness) {
   }
 }
 
-inline Show showOf(const Feeder& f, bool driver) {
-  State s = f.state;
-  if (!driver || s == State::Jam || s == State::NoSensor || s == State::NotLoaded) return Show::Trouble;
-  if (s == State::Feed || s == State::Manual || s == State::Load || s == State::Start || s == State::Retract) return Show::Feed;
-  if (s == State::Tail || s == State::Done) return Show::Swap;  // хвіст старої нитки ще виходить
-  if (s == State::Out) return Show::Refill;
-  return f.automatic ? Show::Idle : f.forgotten() ? Show::Forgotten : Show::Manual;
+inline Show showOf(const Dual& d, bool common, const bool filament[2], const bool driver[2]) {
+  if (!driver[0] && !driver[1]) return Show::Trouble;
+  if (d.automatic() && d.swap.fault()) return Show::Trouble;
+  for (int i = 0; i < 2; i++) {
+    State s = d.ch[i].state;
+    if (s == State::Jam || s == State::NoSensor || s == State::NotLoaded || (filament[i] && !driver[i])) return Show::Trouble;
+  }
+  if (d.automatic() && d.now.phase != Phase::Own) return d.swap.state == Swap::WaitClear && !common ? Show::Refill : Show::Swap;
+  if (d.automatic() && d.ch[d.now.active].state == State::Tail) return Show::Swap;  // хвіст старої нитки ще виходить
+  if (d.motorOn(0) || d.motorOn(1) || (d.automatic() && d.ch[d.now.active].state == State::Feed)) return Show::Feed;
+  return d.automatic() ? Show::Idle : d.forgotten() ? Show::Forgotten : Show::Manual;
 }

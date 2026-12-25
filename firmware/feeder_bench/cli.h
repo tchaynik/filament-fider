@@ -15,6 +15,7 @@ struct Request {
   char what = 0;                // cal: n, 0, 1; json: 0 або 1; wifi: 0, 1, i(стан), a(точка), c(клієнт), r(стандартні);
                                 // user: i(перелік), a(додати), p(пароль), l(роль), d(видалити), 1 і 0(увімкнути, вимкнути), n(нове ім'я)
   uint8_t reg = 0;
+  uint8_t ch = 0;               // канал: 0 = A, 1 = B
   const Field* field = nullptr;
   char text[16] = "";           // нове значення параметра
   char ssid[33] = "", pass[64] = "";  // пароль мережі або користувача
@@ -40,11 +41,11 @@ inline const Reg REGS[] = {{"GCONF", 0x00}, {"GSTAT", 0x01}, {"IFCNT", 0x02}, {"
                            {"MSCNT", 0x6A}, {"CHOPCONF", 0x6C}, {"DRV_STATUS", 0x6F}, {"PWM_SCALE", 0x71}};
 
 const char HELP[] =
-    "Рух\n"
-    "  feed ММ [ММ/С]     подати, від'ємне число відтягує (без каретки до 50 мм)\n"
+    "Рух. Перед feed, jog, driver, regs, reg і load можна вказати канал: a або b, без нього a\n"
+    "  [a|b] feed ММ [ММ/С]  подати, від'ємне число відтягує (без каретки до 50 мм)\n"
     "  auto on|off        автоматика або ручний режим, як кнопки A і B разом\n"
-    "  jog                протягнути трохи нитки, до 20 мм\n"
-    "  stop               зупинити мотор і вимкнути автоматику (коротко: s)\n"
+    "  [a|b] jog          протягнути трохи нитки, до 20 мм\n"
+    "  stop               зупинити мотори і вимкнути автоматику (коротко: s)\n"
     "Стан\n"
     "  status             усе одразу\n"
     "  watch [МС|off]     рядок стану кожні МС, типово 200\n"
@@ -91,7 +92,7 @@ inline bool same(const char* a, const char* b) {
 
 inline Request bad(const char* why) { Request r; r.op = Op::Bad; r.error = why; return r; }
 
-inline Request parse(const char* line) {
+inline Request parseOne(const char* line) {
   char buf[LINE];
   if (strlen(line) >= sizeof buf) return bad("задовгий рядок");
   const char* w[5] = {"", "", "", "", ""};
@@ -213,6 +214,19 @@ inline Request parse(const char* line) {
     return r;
   }
   return bad("невідома команда, список: help");
+}
+
+// Те саме з каналом попереду: «b feed 100».
+inline Request parse(const char* line) {
+  while (*line == ' ' || *line == '\t') line++;
+  int c = (line[0] | 32) - 'a';
+  if ((c != 0 && c != 1) || (line[1] != ' ' && line[1] != '\t')) return parseOne(line);
+  Request r = parseOne(line + 1);
+  switch (r.op) {
+    case Op::Bad: return r;
+    case Op::Feed: case Op::Jog: case Op::Driver: case Op::Regs: case Op::RegRead: case Op::Load: r.ch = c; return r;
+    default: return bad("канал вказують лише для feed, jog, driver, regs, reg і load");
+  }
 }
 
 // Збирає рядок із символів. true, коли рядок готовий.

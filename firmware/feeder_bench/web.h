@@ -7,13 +7,18 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include "config.h"
+#include "dual.h"
 #include "net.h"
 #include "users.h"
 
 struct Live {
-  State state = State::Empty;
-  float pos = 0, speed = 0, fed = 0;
-  bool posOk = false, filament = false, driver = false, common = false, automatic = false, forgotten = false;
+  State state[2] = {State::Empty, State::Empty};
+  Swap swap = Swap::Run;
+  DualIn in = {};
+  float speed[2] = {0, 0};
+  bool driver[2] = {false, false};
+  bool automatic = false, forgotten = false, signal = false, hall = false, waiting = false;
+  int8_t active = -1;
 };
 
 namespace web {
@@ -189,7 +194,7 @@ void home() {
   if (!allowed(Role::Viewer, &u)) return;
   String h = "<h1>Подавач</h1><pre id=s>...</pre>";
   if (u.role >= Role::Operator)
-    h += "<button onclick=\"c('stop')\">Зупинити</button><button onclick=\"c('auto on')\">Автоматика</button><button onclick=\"c('auto off')\">Ручний режим</button><button onclick=\"c('jog')\">Протягнути трохи</button>";
+    h += "<button onclick=\"c('stop')\">Зупинити</button><button onclick=\"c('auto on')\">Автоматика</button><button onclick=\"c('auto off')\">Ручний режим</button><button onclick=\"c('a jog')\">Протягнути A</button><button onclick=\"c('b jog')\">Протягнути B</button>";
   if (u.role >= Role::Expert) h += "<p><a href=/settings>Налаштування подачі</a></p>";
   if (u.role >= Role::Admin) h += "<p><a href=/wifi>Wi-Fi</a></p><p><a href=/users>Користувачі</a></p>";
   h += "<p><a href=/password>Змінити свій пароль</a></p><form method=post action=/logout><button>Вийти: ";
@@ -277,11 +282,16 @@ void state() {
   if (!allowed(Role::Viewer)) return;
   Live l;
   { Guard g; l = live; }
-  char b[400];
-  snprintf(b, sizeof b, "Режим: %s\nСтан: %s\nНитка після екструдера: %s, на виході: %s\nКаретка: %.0f%%%s\nШвидкість: %.1f мм/с\nПодано: %.0f мм\nДрайвер: %s",
-           l.automatic ? "автоматика" : l.forgotten ? "ручний, а принтер уже тягне нитку. Увімкніть автоматику" : "ручний", name(l.state),
-           l.filament ? "є" : "немає", l.common ? "є" : "немає", l.pos * 100, l.posOk ? "" : " (магніта не видно)", l.speed, l.fed,
-           l.driver ? "відповідає" : "не відповідає");
+  char b[1000];
+  int n = snprintf(b, sizeof b, "Режим: %s\nНитка в трубці: %s\n",
+                   l.automatic ? "автоматика" : l.waiting ? "автоматика чекає на драйвер і каретку" : l.forgotten ? "ручний, а принтер уже тягне нитку. Увімкніть автоматику" : "ручний",
+                   l.active < 0 ? "невідомо чия" : l.active ? "з каналу B" : "з каналу A");
+  if (l.swap != Swap::Run) n += snprintf(b + n, sizeof b - n, "Заміна котушки: %s\n", name(l.swap));
+  for (int i = 0; i < 2; i++)
+    n += snprintf(b + n, sizeof b - n, "\nКанал %c: %s\nНитка: %s\nШвидкість: %.1f мм/с\nПодано: %.0f мм\nДрайвер: %s\n", 'A' + i, name(l.state[i]),
+                  l.in.filament[i] ? "є" : "немає", l.speed[i], l.in.fed[i], l.driver[i] ? "відповідає" : "не відповідає");
+  snprintf(b + n, sizeof b - n, "\nНитка на виході: %s\nКаретка: %.0f%%%s\nСигнал принтеру: %s", l.in.common ? "є" : "немає", l.in.pos * 100,
+           l.in.posOk ? "" : l.hall ? " (магніта не видно)" : " (датчиків Холла немає)", l.signal ? "нитки немає" : "нитка є");
   server.send(200, "text/plain; charset=utf-8", b);
 }
 
