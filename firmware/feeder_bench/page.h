@@ -135,7 +135,7 @@ function show(s){
  const own=s.owner<0&&h[0].in!=h[1].in?+h[1].in:s.owner,moved=own!=s.active&&s.active>=0
  for(const i of [0,1]){
   const x=h[i],busy=['LOAD','MANUAL'].includes(x.s)
-  $('c'+i).textContent=word(s,i)+(x.v?' '+Math.abs(x.v).toFixed(1).replace('.',',')+' мм/с':'');$('v'+i).textContent='подано '+(Math.abs(x.fed)<1000?Math.round(x.fed)+' мм':(x.fed/1000).toFixed(1).replace('.',',')+' м')
+  $('c'+i).textContent=word(s,i)+(x.v?' '+Math.abs(x.v).toFixed(1).replace('.',',')+' мм/с':'');$('v'+i).textContent='подано '+(Math.round(x.fed/10)/100).toFixed(2).replace('.',',')+' м'
   $('w'+i).setAttribute('stroke',x.in||busy?col(i):'var(--bg)');see('u'+i,x.in||busy);$('e'+i).classList.toggle('on',!!x.in)
   const d=$('d'+i),full=s.c&&own==i;see('d'+i,full||x.in);d.style.strokeDasharray=full?(x.in?'none':'0 45 55'):'12 200'
   see('g'+i,x.v&&(x.in||busy));$('g'+i).style.clipPath=full?'none':'inset(0 0 60% 0)'

@@ -837,7 +837,7 @@ String describe() {
   char b[500];
   int n = snprintf(b, sizeof b, "%s\nАвтоматика: %s", LAMP[l.lamp], l.automatic ? "увімкнена" : l.waiting ? "чекає на мотори" : "вимкнена");
   for (int i = 0; i < 2; i++)
-    n += snprintf(b + n, sizeof b - n, "\nКотушка %c%s: %s, подано %.1f м", 'A' + i, l.active == i ? " (головна)" : "", l.in.filament[i] ? "нитка є" : "нитки немає", l.in.fed[i] / 1000);
+    n += snprintf(b + n, sizeof b - n, "\nКотушка %c%s: %s, подано %.2f м", 'A' + i, l.active == i ? " (головна)" : "", l.in.filament[i] ? "нитка є" : "нитки немає", l.in.fed[i] / 1000);
   return b;
 }
 

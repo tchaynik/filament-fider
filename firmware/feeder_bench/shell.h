@@ -159,7 +159,7 @@ class Shell {
       out("\n");
     } else {
       for (int i = 0; i < 2; i++)
-        out("%c %s нитка=%d швидкість=%.1f подано=%.0f | ", 'A' + i, name(d_.ch[i].state), s.in.filament[i], s.speed[i], s.in.fed[i]);
+        out("%c %s нитка=%d швидкість=%.1f подано=%.3f м | ", 'A' + i, name(d_.ch[i].state), s.in.filament[i], s.speed[i], s.in.fed[i] / 1000);
       out("C=%d каретка=%.2f%s заміна=%s\n", s.in.common, s.in.pos, s.in.posOk ? "" : "?", name(swapState()));
     }
   }
@@ -188,8 +188,8 @@ class Shell {
       if (swapState() != Swap::Run) out("Заміна:     %s\n", name(swapState()));
       for (int i = 0; i < 2; i++) {
         MoveEnd e = d_.ch[i].moveEnd;
-        out("Канал %c:    %s, %s, %.1f мм/с, подано %.1f мм, кнопка %d\n", 'A' + i, name(d_.ch[i].state), s.in.filament[i] ? "нитка є" : "нитки немає",
-            s.speed[i], s.in.fed[i], s.in.button[i]);
+        out("Канал %c:    %s, %s, %.1f мм/с, подано %.3f м, кнопка %d\n", 'A' + i, name(d_.ch[i].state), s.in.filament[i] ? "нитка є" : "нитки немає",
+            s.speed[i], s.in.fed[i] / 1000, s.in.button[i]);
         out("            драйвер %s%s%s", s.driver[i] ? "відповідає" : "не відповідає", *trouble[i] ? ", " : "", trouble[i]);
         if (e != MoveEnd::None) out(", ручна подача: %s", text(e));
         out("\n");

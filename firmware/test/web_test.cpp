@@ -142,7 +142,8 @@ void telegram() {
   assert(!page(code.c_str()));  // чужий код адмінові не показуємо
   assert(has(tell(-50, 8, "/start@podavach_bot " + code), "Готово") && tg::state().chats == 2);
   dual.now.automatic = true;
-  assert(has(tell(-50, 8, "/status@podavach_bot"), "Автоматика") && has(tell(-50, 8, "/pause"), "лише /status") && dual.automatic());
+  web::live.in.fed[0] = 12345;
+  assert(has(tell(-50, 8, "/status@podavach_bot"), "подано 12.35 м") && has(tell(-50, 8, "/pause"), "лише /status") && dual.automatic());
   assert(has(tell(-50, 77, "/pause"), "не знаю") && has(tell(-50, 1087968824, "/pause", true), "") && dual.automatic());
   assert(tell(-50, 8, "балачки").empty() && tell(-50, 77, "балачки").empty() && has(tell(8, 8, "привіт"), "/status"));  // у групі на розмови мовчить
   assert(act("role", "tanya", {{"role", "operator"}}) && has(tell(-50, 8, "/pause"), "Подачу зупинено") && !dual.automatic());  // нова роль діє одразу
