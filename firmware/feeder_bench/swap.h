@@ -8,7 +8,7 @@
 struct SwapSettings {
   float maxSpeed = 40;     // мм/с. Для друку 45 мм³/с (18,7 мм/с) потрібно більше ніж 20
   float accel = 200;       // мм/с²
-  float fullAt = 0.75f;    // каретка попереду цієї позначки: мотор стоїть
+  float fullAt = 0.65f;    // каретка попереду цієї позначки: мотор стоїть, решта ходу для ретрактів принтера
   float hungryAt = 0.25f;  // каретка позаду цієї позначки: повна швидкість
   float contactAt = 0.3f;  // каретка пройшла цю позначку: нова нитка у щось уперлась
   float exitMm = 30;       // від шестерень до датчика каналу, він стоїть одразу після екструдера
@@ -30,6 +30,7 @@ struct SwapSettings {
   float softOver = 8;      // мм/с понад швидкість старої нитки
   float holdAt = 0.6f;     // де тримати каретку під час підтискання
   float holdGain = 80;     // мм/с на повний хід каретки
+  float backGain = 180;    // те саме, коли принтер тягне нитку назад
 };
 
 // TailOut: стару нитку мотор уже не штовхає, хоча датчик її ще бачить. Мабуть, вийшов хвіст.
@@ -75,7 +76,7 @@ class Swapper {
 
     switch (state) {
       case Swap::Run:
-        wantOld = regulate(in.pos, cfg.hungryAt, cfg.fullAt);
+        wantOld = follow(in.pos);
         if (in.pos > 0.05f) from_ = in.oldFed;
         if (in.pos > cfg.hungryAt) fall_ = 0;
         else if (in.pos > 0.05f) fall_ += dt;
@@ -138,7 +139,7 @@ class Swapper {
         break;
 
       default:  // Done: нова нитка стала основною
-        wantNew = regulate(in.pos, cfg.hungryAt, cfg.fullAt);
+        wantNew = follow(in.pos);
         break;
     }
     gone_ = newIn_ ? 0 : gone_ + dt;
@@ -167,6 +168,7 @@ class Swapper {
   bool busy() const { return state != Swap::Run && state != Swap::Done; }
 
  private:
+  bool back_ = false;
   bool oldIn_ = true, newIn_ = true, common_ = true, seen_ = false, resumed_ = false;
   float bo_ = 0, bn_ = 0, bc_ = 0, from_ = 0, zero_ = 0, limit_ = 0, target_ = 0;
   float t_ = 0, best_ = 0, mark_ = 0, tipWas_ = 0, slipFrom_ = 0, stalled_ = 0, total_ = 0;
@@ -194,6 +196,13 @@ class Swapper {
   float regulate(float pos, float hungry, float full) const {
     float v = cfg.maxSpeed * (full - pos) / (full - hungry);
     return v < 0 ? 0 : v > cfg.maxSpeed ? cfg.maxSpeed : v;
+  }
+  float backward(float pos) const { return -fminf(cfg.maxSpeed, cfg.backGain * (pos - cfg.fullAt)); }
+  // Звичайна подача: уперед або, коли принтер відтягує нитку, назад.
+  float follow(float pos) {
+    if (pos > cfg.fullAt + 0.15f) back_ = true;
+    if (pos <= cfg.fullAt + 0.03f) back_ = false;
+    return back_ ? backward(pos) : regulate(pos, cfg.hungryAt, cfg.fullAt);
   }
   float ramp(float v, float want, float dt) const {
     float d = cfg.accel * dt;
@@ -229,6 +238,9 @@ class Swapper {
     return left < cfg.softMm && left > -cfg.softMm && soft < fast ? soft : fast;
   }
   float press(const SwapIn& in) const {
+    // Принтер тягне нитку назад: відступаємо разом із хвостом, каретка й далі притиснута.
+    // Не далі ніж до резерву, щоб кінчик не вийшов зі свого датчика.
+    if (in.pos > cfg.fullAt + 0.1f) return in.newFed > 0 ? backward(in.pos) : 0;
     if (!cfg.useFlow) return regulate(in.pos, cfg.hungryAt, cfg.fullAt);
     float v = flow + cfg.holdGain * (cfg.holdAt - in.pos);
     return v < 0 || in.pos > 0.92f ? 0 : v > cfg.maxSpeed ? cfg.maxSpeed : v;

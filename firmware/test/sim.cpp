@@ -37,21 +37,26 @@ int main(){
   struct First { Feeder f; float fed=0, p=0; bool swapping=false, ok=true, lost=false; int foreign=0;
     void run(float s, bool btn){ for(int i=0;i<s*500;i++){ f.swapping=swapping; float v=f.update(.002f,fed>=63,foreign||(!lost&&fed>=130),btn,ok,p/16,fed); if(!f.motorOn())v=0; fed+=v*.002f; p=fminf(16,fmaxf(0,fed-1210)); } } };
   { First w; w.run(.2,false); w.run(.1,true); w.run(20,false); printf("перша котушка: %s, %.1f мм\n",name(w.f.state),w.fed); assert(w.f.state==State::Empty && w.fed>=130 && w.fed<132);
-    float a=w.fed; w.run(5,true); assert(w.f.state==State::Load && w.fed>a+150); w.run(1,false); a=w.fed; assert(w.f.state==State::Ready); w.run(5,false); assert(w.fed==a); w.run(60,true); printf("дійшла до принтера: %s, каретка %.1f мм\n",name(w.f.state),w.p); assert(w.f.state==State::Ready && w.p>10 && w.p<14); a=w.fed; w.run(5,true); w.run(1,false); assert(w.fed-a<.5f && w.f.state==State::Ready); }
-  { First w; w.run(.2,false); w.run(60,true); assert(w.f.state==State::Ready && w.p>10 && w.p<14); }  // кнопку не відпускали від початку
+    float a=w.fed; w.run(5,true); assert(w.f.state==State::Load && w.fed>a+150); w.run(1,false); a=w.fed; assert(w.f.state==State::Ready); w.run(5,false); assert(w.fed==a); w.run(60,true); printf("дійшла до принтера: %s, каретка %.1f мм\n",name(w.f.state),w.p); assert(w.f.state==State::Ready && w.p>8 && w.p<14); a=w.fed; w.run(5,true); w.run(1,false); assert(w.fed-a<.5f && w.f.state==State::Ready); }
+  { First w; w.run(.2,false); w.run(60,true); assert(w.f.state==State::Ready && w.p>8 && w.p<14); }  // кнопку не відпускали від початку
   { First w; w.swapping=true; w.run(.2,false); w.run(30,true); assert(w.f.state==State::Empty && w.fed>67 && w.fed<70); float a=w.fed; w.run(.1,false); w.run(5,true); assert(w.fed==a); }  // іде заміна
   { First w; w.run(.2,false); w.run(.1,true); while(w.fed<80) w.run(.002f,false); w.foreign=1; w.run(5,true); assert(w.f.state==State::Empty && w.fed<83); }  // у спільному з'явилась чужа нитка
   { First w; w.lost=true; w.run(.2,false); w.run(30,true); assert(w.f.state==State::NotLoaded && w.fed<157); }  // не дійшла до спільного
   // трубка заповнена. q: скільки нитки зайвої, понад 16 мм каретка стоїть на упорі. free: трубку знято, мотор каретку не рухає
-  struct Tube { Feeder f; float q=11, fed=0, lack=0, lo=0; bool free=false, com=true, fil=true, sawRetract=false;
+  struct Tube { Feeder f; float q=11, fed=0, lack=0, lo=0, over=0; bool free=false, com=true, fil=true, sawRetract=false;
     float p()const{return q<0?0:q>16?16:q;}
-    void run(float s, float pull, bool btn=false){ for(int i=0;i<s*500;i++){ float v=f.update(.002f,fil,com,btn,true,p()/16,fed); if(!f.motorOn())v=0; fed+=v*.002f; lo=fminf(lo,fed); if(!free)q+=(v-pull)*.002f; if(q<0){lack-=q;q=0;} sawRetract|=f.state==State::Retract; } }
+    void run(float s, float pull, bool btn=false){ for(int i=0;i<s*500;i++){ float v=f.update(.002f,fil,com,btn,true,p()/16,fed); if(!f.motorOn())v=0; fed+=v*.002f; lo=fminf(lo,fed); over=fmaxf(over,q-16); if(!free)q+=(v-pull)*.002f; if(q<0){lack-=q;q=0;} sawRetract|=f.state==State::Retract; } }
     void feed(){ run(.2f,0); assert(f.setAutomatic(true)); run(1,0); assert(f.state==State::Feed); } };
-  { Tube w; w.feed(); w.q=16+50; w.run(.9f,0); assert(!w.sawRetract); w.run(12,0); printf("зайвих 50 мм: відтягнуто %.0f мм, %s, каретка %.1f\n",-w.lo,name(w.f.state),w.p()); assert(w.f.state==State::Feed && -w.lo>55 && -w.lo<60 && w.p()>8 && w.p()<12.5f); w.run(20,5); assert(w.f.state==State::Feed && w.lack==0); }
-  { Tube w; w.feed(); w.q=16+120; w.run(60,0); printf("зайвих 120 мм: відтягнуто %.0f мм, %s\n",-w.lo,name(w.f.state)); assert(w.f.state==State::Ready && -w.lo<82); w.run(60,5); assert(w.f.state==State::Feed && w.lack==0); }
-  { Tube w; w.feed(); w.run(5,5); for(int i=0;i<60;i++){ w.run(.25f,-20); w.run(.25f,20); w.run(.5f,5);} assert(!w.sawRetract && w.lack==0); }  // ретракти принтера по 5 мм
+  { Tube w; w.feed(); w.q=16+50; w.run(12,0); printf("зайвих 50 мм: відтягнуто %.0f мм, %s, каретка %.1f\n",-w.lo,name(w.f.state),w.p()); assert(w.f.state==State::Feed && -w.lo>53 && -w.lo<62 && w.p()>8 && w.p()<12.5f); w.run(20,5); assert(w.f.state==State::Feed && w.lack==0); }
+  { Tube w; w.feed(); w.q=16+200; w.run(60,0); printf("зайвих 200 мм: відтягнуто %.0f мм, %s\n",-w.lo,name(w.f.state)); assert(w.f.state==State::Ready && -w.lo<153); w.run(60,5); assert(w.f.state==State::Feed && w.lack==0); }
+  // ретракти слайсера K1: 0,8 мм 40 мм/с і 2 мм 30 мм/с. Їх поглинає хід каретки
+  for(float v: {.2f,5.f,18.7f}) for(auto r: {std::pair<float,float>{.8f,40},{2,30}}){ Tube w; w.feed(); w.run(5,v); for(int i=0;i<60;i++){ w.run(r.first/r.second,-r.second); w.run(.1f,0); w.run(r.first/r.second,r.second); w.run(.4f,v);} assert(!w.sawRetract && w.lack==0 && w.over<=0); }
+  // довший, 5 мм 60 мм/с: мотор може трохи відступити, але нитки вистачає
+  { Tube w; w.feed(); w.run(5,5); for(int i=0;i<60;i++){ w.run(.083f,-60); w.run(.1f,0); w.run(.083f,60); w.run(.4f,5);} printf("ретракти 5 мм: понад хід %.1f мм, нестача %.1f мм\n",w.over,w.lack); assert(w.lack==0 && w.over<=0); }
+  // вивантаження K1 (QUIT_MATERIAL): 20 мм уперед і 30 мм назад по 3 мм/с, потім 50 мм назад 33 мм/с. Після паузи й посеред друку
+  for(float v: {0.f,5.f,18.7f}) for(float slow=0;slow<10;slow+=.37f){ Tube w; w.feed(); w.run(5,v); w.run(6.7f,3); w.run(slow,-3); w.run(1.5f,-33.3f); w.run(3,0); if(slow==0) printf("вивантаження: понад хід %.1f мм, каретка %.1f, %s\n",w.over,w.p(),name(w.f.state)); assert(w.over<.5f && w.f.state==State::Feed); w.run(20,5); assert(w.lack==0 && w.f.state==State::Feed); }
   { Tube w; w.feed(); w.f.swapping=true; w.q=30; w.run(30,0); assert(!w.sawRetract); }  // іде заміна
-  { Tube w; w.feed(); w.com=false; w.q=30; w.run(30,0); assert(!w.sawRetract); }
+  { Tube w; w.feed(); w.com=false; w.run(.2f,0); w.q=30; w.run(30,0); assert(!w.sawRetract); }
   { Tube w; w.feed(); w.q=200; w.run(3,0); assert(w.sawRetract); w.com=false; w.run(.1f,0); float a=w.fed; w.f.swapping=true; w.run(10,0); assert(w.fed==a); }  // кінчик дійшов назад до C
   for(float pull: {.2f,5.f,18.7f,30.f}){ Tube w; w.q=4; w.f.automatic=true; w.run(100,pull); printf("принтер потягнув %.1f мм/с: %s, нестача %.1f мм\n",pull,name(w.f.state),w.lack); assert(w.f.state==State::Feed && w.lack<1); }
   { Tube w; w.feed(); w.run(5,5); w.run(.1f,5,true); w.run(5,5); w.run(3,5,true); w.run(20,5); assert(w.f.state==State::Feed && w.f.automatic && w.lack==0); }  // одиночна кнопка друку не заважає

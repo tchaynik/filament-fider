@@ -7,7 +7,7 @@ struct Settings {
   float maxSpeed = 40;      // мм/с, найбільша швидкість подачі
   float jogSpeed = 15;      // мм/с, заправляння й поки тримаєте кнопку
   float accel = 200;        // мм/с²
-  float fullAt = 0.75f;     // каретка попереду цієї позначки: мотор стоїть
+  float fullAt = 0.65f;     // каретка попереду цієї позначки: мотор стоїть, решта ходу для ретрактів принтера
   float hungryAt = 0.25f;   // каретка позаду цієї позначки: повна швидкість
   float jamMm = 150;        // стільки подали, а каретка й далі позаду: вийшов хвіст або затор
   float debounceS = 0.05f;
@@ -21,7 +21,8 @@ struct Settings {
 // Start: автоматика щойно ввімкнулась,
 // штовхає на повній швидкості. Каретка пішла вперед: нитку хтось тримає, далі Feed.
 // Не пішла: трубку, мабуть, знято, тож не висипаємо нитку далі.
-// Retract: нитки в трубці забагато, каретка на передньому упорі. Повільно відтягує до середини.
+// Retract: нитки в трубці забагато або принтер тягне її назад. В автоматиці відтягує ще до упору,
+// тим швидше, чим далі каретка. У ручному режимі повільно й лише після секунди на упорі.
 // Tail: мотор подає, а каретка позаду. Або хвіст уже вийшов із шестерень, або це затор.
 enum class State : uint8_t { Empty, Load, Ready, Start, Feed, Retract, Tail, Done, Out, NotLoaded, Jam, NoSensor, Manual };
 
@@ -138,15 +139,14 @@ class Feeder {
         if (!posOk) { state = State::NoSensor; break; }
         // Датчик C звільнився: кінчик ось-ось вийде з Y-з'єднувача, далі не тягнемо.
         if (!common_ || swapping) { state = State::Empty; speed = 0; break; }
-        if (pos <= 0.5f) { state = automatic ? State::Feed : State::Ready; front_ = 0; hungryFrom_ = fedMm; break; }
-        if (hungryFrom_ - fedMm >= RETRACT_MM) { state = State::Ready; front_ = 0; limit_ = true; speed = 0; break; }
-        want = -RETRACT_SPEED;
+        if (pos <= (automatic ? cfg.fullAt + 0.03f : 0.5f)) { state = automatic ? State::Feed : State::Ready; front_ = 0; hungryFrom_ = fedMm; break; }
+        if (hungryFrom_ - fedMm >= (automatic ? UNLOAD_MM : RETRACT_MM)) { state = State::Ready; front_ = 0; limit_ = true; speed = 0; break; }
+        want = automatic ? -fminf(cfg.maxSpeed, BACK_GAIN * (pos - cfg.fullAt)) : -RETRACT_SPEED;
         break;
       case State::Feed:
       case State::Tail:
         if (!posOk) { state = State::NoSensor; break; }
-        front_ = pos > 0.95f && common_ && !swapping ? front_ + dt : 0;
-        if (front_ > FRONT_S) { state = State::Retract; hungryFrom_ = fedMm; break; }
+        if (pos > cfg.fullAt + 0.15f && common_ && !swapping) { state = State::Retract; hungryFrom_ = fedMm; break; }
         if (pos > cfg.hungryAt) {
           state = State::Feed;
           hungryFrom_ = fedMm;
@@ -244,7 +244,9 @@ class Feeder {
   static constexpr float LOST_MM = 25;         // стільки понад відстань, а датчик не спрацював: нитка не дійшла
   static constexpr float START_MM = 60;        // стільки штовхати, доки каретка не пішла вперед
   static constexpr float FRONT_S = 1;          // стільки стояти на передньому упорі до ретракту
-  static constexpr float RETRACT_MM = 80, RETRACT_SPEED = 10;  // не більше за раз, мм і мм/с
+  static constexpr float RETRACT_MM = 80, RETRACT_SPEED = 10;  // ручний режим: не більше за раз, мм і мм/с
+  static constexpr float UNLOAD_MM = 150;      // автоматика: вивантаження K1 тягне назад 80 мм, з них 50 зі швидкістю 33 мм/с
+  static constexpr float BACK_GAIN = 180;      // мм/с на повний хід каретки понад fullAt
   // Подати mm (від'ємне: назад). Повертає причину відмови або nullptr.
   const char* move(float mm, float mmPerS, bool posOk, float fedMm) {
     if (motorOn()) return "мотор уже рухається, спершу stop";

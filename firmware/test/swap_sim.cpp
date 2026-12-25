@@ -21,6 +21,7 @@ struct World {
   bool grabbed = false;
   float gap = 0, starve = 0, pmin = 99, pmax = 0, tChase = -1, tMeet = -1, tDone = -1, tSignal = -1, moved = 0;
   int backs = 0;
+  float over = 0;               // скільки нитки принтер вштовхнув понад хід каретки
 
   SwapIn in() const { return {tail + p < -67, haveNew && tipF >= -67, sensorStuck || (tail < G && tail + p < 0) || tipF >= 0, posOk, p / 16, oldFed, newFed}; }
 
@@ -38,7 +39,7 @@ struct World {
     if (tail + p < -97) {                       // хвіст ще в шестернях старого каналу
       float np = p + (oldSlips ? 0 : a) - d;
       if (np < 0) { starve -= np; if (oldSlips) d += np; np = 0; }
-      if (np > 16) np = 16;
+      if (np > 16) { over += np - 16; np = 16; }
       tail += d; p = np;
     } else if (tailIn) { tail += d; if (spring && tipF <= 0) p = fmaxf(0, p - 50 * dt); }
     tailIn = tail < G;
@@ -50,14 +51,14 @@ struct World {
         tipT += d;
         p = tipF - tipT;
         if (p < 0) { starve -= p; tipT += p; p = 0; }
-        if (p > 16) { tipF -= p - 16; p = 16; }
+        if (p > 16) { over += p - 16; tipF -= p - 16; p = 16; }
       } else {
         float lim = tailIn ? tail : G;
         if (blockTube < lim) lim = blockTube;
         float need = fmaxf(0, tipF - lim);
         p = spring ? need : (b < 0 ? fmaxf(need, p + b) : fmaxf(need, p));
         if (p < 0) p = 0;
-        if (p > 16) { tipF -= p - 16; p = 16; }
+        if (p > 16) { if (d < 0) over += p - 16; tipF -= p - 16; p = 16; }
         tipT = tipF - p;
         if (!tailIn && d > 0 && tipT >= G - 0.01f && gears < (p > 14 ? 2 : 1)) grabbed = true;
       }
@@ -94,6 +95,16 @@ int main() {
     snprintf(b, 80, "друк %.1f мм³/с, нитка %.1f мм/с", mm3, v); good(w, b); assert(w.tSignal < 0);
   }
   { World w; w.pull = [](float t) { return fmodf(t, .5f) < .05f ? -20.f : fmodf(t, .5f) < .1f ? 20.f : 6.f; }; w.run(300); good(w, "ретракт 1 мм двічі на секунду"); }
+  for (auto r : {std::pair<float, float>{.8f, 40}, {2, 30}, {5, 60}}) {
+    World w; float T = r.first / r.second; w.pull = [=](float t) { float x = fmodf(t, .7f); return x < T ? -r.second : x > .3f && x < .3f + T ? r.second : 6.f; }; w.run(300);
+    snprintf(b, 80, "ретракт %.1f мм, %.0f мм/с", r.first, r.second); good(w, b); assert(w.over < .5f); }
+  // Вивантаження K1 посеред заміни: 30 мм назад по 3 мм/с і 50 мм по 33 мм/с, через 5 хв друк далі
+  for (float at : {-300.f, 100.f, 300.f, 700.f, 1000.f, 1150.f}) {
+    World w; float t0 = -1, pos0 = 0; bool chased = false; w.pull = [&](float t) {
+      float where = w.grabbed ? 1080 + w.tipT - 1080 : w.tail; if (t0 < 0 && where > at) { t0 = t; pos0 = w.p; }
+      float x = t0 < 0 ? -1 : t - t0; return x < 0 ? 5.f : x < 10 ? -3.f : x < 11.5f ? -33.3f : x < 300 ? 0.f : 5.f; };
+    w.warmed = true; w.t = 0; for (int i = 0; i < 500 * 900; i++) { w.step(.002f); if (t0 >= 0 && w.t - t0 > 14 && w.t - t0 < 15 && w.s.state == Swap::Press) chased |= w.p > 4; }
+    snprintf(b, 80, "вивантаження, хвіст на %.0f мм, понад хід %.1f", at, w.over); w.show(b); assert(w.s.state == Swap::Done && w.over < 1 && w.starve < 1); if (at > 50 && at < 1050) assert(chased); }
   { World w; w.pull = [](float t) { return fmodf(t, 2) < 1 ? 18.7f : 0.f; }; w.run(300); good(w, "ривки 0 / 45 мм³/с"); }
   { World w; w.pull = [&](float t) { return w.tail > 3 && w.tail < 3.5f && t < 300 ? 0.f : 5.f; }; w.run(700); good(w, "пауза, хвіст одразу за датчиком"); assert(w.tSignal < 0); }
   { World w; w.pull = [&](float t) { return w.tail > 500 && t < 1200 ? 0.f : 5.f; }; w.run(1700); good(w, "пауза 15 хв, хвіст посеред трубки"); assert(w.tSignal > 0 && !w.s.signal); }
@@ -125,7 +136,7 @@ int main() {
     World w; bool started = false; w.pull = [&w, at](float t) { return w.tail + w.p >= at && t < 3600 ? 0.f : 5.f; };
     w.warm(); while (w.t < 3000) { w.step(.002f); started |= w.s.state >= Swap::Chase; }
     w.oldFed = w.newFed = 0; w.s = Swapper(); w.s.resume(started, w.in()); w.run(2300);
-    snprintf(b, 80, "живлення вимкнено, хвіст на %.1f мм", at); w.show(b); assert(w.s.state == Swap::Done && w.grabbed && w.starve < 1 && w.gap < 40 && w.backs <= 7);
+    snprintf(b, 80, "живлення вимкнено, хвіст на %.1f мм", at); w.show(b); assert(w.s.state == Swap::Done && w.grabbed && w.starve < 1 && w.gap < 40 && w.backs <= 10);
   }
   // Швидкість старої нитки виміряно, а потім друк різко змінився
   for (bool flowOn : {false, true}) for (auto c : {std::pair<float, float>{5, 5}, {18.7f, 18.7f}, {5, 18.7f}, {.2f, 18.7f}, {18.7f, .2f}, {18.7f, 0}}) {

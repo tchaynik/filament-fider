@@ -31,7 +31,7 @@ inline const Field FIELDS[] = {
     {"hold", "Струм утримання, А", 0.05f, 0.5f, 0.05f, [](Config& c) -> float& { return c.holdAmps; }},
     {"inv", "Зворотний напрямок (0 або 1)", 0, 1, 1, [](Config& c) -> float& { return c.invertDir; }},
     {"light", "Яскравість індикатора, %", 0, 100, 5, [](Config& c) -> float& { return c.brightness; }},
-    {"full", "Каретка попереду: мотор стоїть", 0.55f, 0.9f, 0.01f, [](Config& c) -> float& { return c.feed.fullAt; }, false},
+    {"full", "Каретка попереду: мотор стоїть", 0.55f, 0.75f, 0.01f, [](Config& c) -> float& { return c.feed.fullAt; }, false},
     {"hungry", "Каретка позаду: повна швидкість", 0.1f, 0.45f, 0.01f, [](Config& c) -> float& { return c.feed.hungryAt; }, false},
     {"debounce", "Фільтр датчика нитки, с", 0.01f, 1, 0.01f, [](Config& c) -> float& { return c.feed.debounceS; }, false},
     {"mmrev", "Нитки за оберт мотора, мм", 5, 9, 0.01f, [](Config& c) -> float& { return c.mmPerRev; }, false},
