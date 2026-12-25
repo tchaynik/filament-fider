@@ -45,6 +45,11 @@ part "Кришка модуля подачі" {
   sketch cap_plan on xy(57 mm) { p = circle(d: 7 mm, center: [14.8 mm, -113 mm]) + circle(d: 7 mm, center: [-14.8 mm, -113 mm]) }
   cap_posts = extrude(cap_plan, 9.5 mm)
   cap_taps = hole(body.top, at: [[14.8 mm, -113 mm], [-14.8 mm, -113 mm]], d: 2.8 mm, depth: 10 mm)
+  // Жолоб під штекер і кабель Type-C, від ніші напливу до схилу. Знизу стовщення, щоб дно лишалося закритим
+  sketch groove_floor_side on yz(10 mm) { f = polygon([[-125.2 mm, 62.6 mm], [-125.2 mm, 66 mm], [-150 mm, 66 mm], [-156 mm, 62.6 mm]]) }
+  groove_floor = extrude(groove_floor_side, 20 mm, down: true)
+  sketch groove_plan on xy(68 mm) { g = rect(15 mm, 33 mm, center: [0, -143.4 mm]) }
+  cable_groove = cut(groove_plan, depth: 3 mm)
   // Кнопки каналів A і B
   key_holes = hole(body.top, at: [[25 mm, -98 mm], [-25 mm, -98 mm]], d: 16.6 mm)
   // Позначки каналів
