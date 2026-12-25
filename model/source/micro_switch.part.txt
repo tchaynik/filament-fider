@@ -8,7 +8,7 @@ part "Мікроперемикач D2F-01L" {
   sketch plan on yz { b = rect(12.8 mm, 6.5 mm, center: [0, 0]) - circle(d: 2 mm, center: [3.25 mm, -1.75 mm]) - circle(d: 2 mm, center: [-3.25 mm, -1.75 mm]) }
   body = extrude(plan, 5.8 mm, both: true)
   sketch lever_plan on yz { l = polygon([[4 mm, 3.25 mm], [4.6 mm, 3.25 mm], [-6 mm, 6.15 mm], [-6 mm, 5.85 mm]]) }
-  lever = extrude(lever_plan, 3.4 mm, both: true)
+  lever = extrude(lever_plan, 3 mm, both: true)
   color lever "#c9cdd2"
   sketch pin_plan on yz { p = rect(1.2 mm, 3.4 mm, center: [0, -4.8 mm]) + rect(1.2 mm, 3.4 mm, center: [5.08 mm, -4.8 mm]) + rect(1.2 mm, 3.4 mm, center: [-5.08 mm, -4.8 mm]) }
   pins = extrude(pin_plan, 0.5 mm, both: true)
