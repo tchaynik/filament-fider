@@ -11,7 +11,7 @@ struct Config {
   float invertDir = 0;    // 1, якщо крутить назад
   float mmPerRev = 6.9f;  // нитки за оберт мотора екструдера K1 (rotation_distance у прошивці K1)
   float stealth = 0;      // 1: StealthChop, лише в ньому видно навантаження. 0: SpreadCycle, як у K1
-  float brightness = 40;  // індикатор, %
+  float brightness = 20;  // індикатор, %
   float pathMm = 1080;    // від спільного датчика до шестерень екструдера принтера, виміряти на місці
   float signalInvert = 0; // 0: оптрон відкритий, поки нитка є. 1: навпаки
   Carriage carriage;      // калібрування каретки

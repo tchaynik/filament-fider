@@ -1,0 +1,27 @@
+partdown 3
+part "Плата ESP32-S3 SuperMini" {
+  // rough: положення кнопок, світлодіода й роз'єму знято з фото за кроком контактів 2,54 мм. Звірити на платі
+  material "FR4" (density: 0.00185 g/mm3)
+  color "#20262b"
+  bought
+  sketch plan on xy(68.8 mm) { b = rect(18 mm, 23.2 mm) }
+  board = extrude(plan, 1.2 mm)
+  sketch chip_plan on board.top { c = polygon([[0, 6.4 mm], [4.95 mm, 1.45 mm], [0, -3.5 mm], [-4.95 mm, 1.45 mm]]) }
+  chip = extrude(chip_plan, 0.9 mm)
+  sketch usb_plan on board.top { u = rect(9 mm, 7.4 mm, center: [0, -9.1 mm]) }
+  usb = extrude(usb_plan, 3.2 mm)
+  color usb "#b9bec4"
+  // BOOT праворуч, RST ліворуч, якщо роз'єм дивиться до вас
+  sketch key_plan on board.top { k = rect(3.6 mm, 2.4 mm, center: [4.7 mm, -3.7 mm]) + rect(3.6 mm, 2.4 mm, center: [-4.9 mm, -3.7 mm]) }
+  keys = extrude(key_plan, 1.4 mm)
+  color keys "#b9bec4"
+  sketch cap_plan on keys.top { k = circle(d: 1.4 mm, center: [4.7 mm, -3.7 mm]) + circle(d: 1.4 mm, center: [-4.9 mm, -3.7 mm]) }
+  caps = extrude(cap_plan, 0.6 mm)
+  sketch led_plan on board.top { l = rect(2 mm, 2.2 mm, center: [-5.7 mm, 5.9 mm]) }
+  led = extrude(led_plan, 0.8 mm)
+  color led "#f4f4f0"
+  sketch antenna_plan on board.top { a = rect(6.4 mm, 2 mm, center: [2.4 mm, 10.1 mm]) }
+  antenna = extrude(antenna_plan, 1.2 mm)
+  color antenna "#c8322b"
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

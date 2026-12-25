@@ -1,0 +1,57 @@
+partdown 3
+part "Наплив для плати ESP32" {
+  material "PETG"
+  color "#eef3f0"
+  made by print
+  // Білий або прозорий пластик, друкувати верхом донизу. Кришечка над платою: притискає її до кришки модуля.
+  // Язички BOOT і RST гнуться й натискають кнопки плати, тонке місце над світлодіодом пропускає світло.
+  // Центр деталі це центр плати, роз'єм дивиться в бік -y
+  param board_w: length = 18 mm in 17..19 mm "Ширина плати"
+  param board_l: length = 23.2 mm in 22..24.5 mm "Довжина плати"
+  param button_h: length = 2 mm in 1..3 mm "Висота кнопок над платою"
+  sketch body_plan on xy(68 mm) { b = rect(board_w + 4.5 mm, board_l + 9.65 mm, center: [0, -2.575 mm], corner: 2 mm) }
+  body = extrude(body_plan, 8.5 mm)
+  soft_top = chamfer(edges(body.top, body.sides), 0.5 mm)
+  sketch ear_plan on xy(68 mm) { ears = slot(from: [-14.8 mm, 0], to: [14.8 mm, 0], width: 7.6 mm) }
+  ears = extrude(ear_plan, 3 mm)
+  sketch cavity_plan on xy(75.1 mm) { c = rect(board_w + 0.5 mm, board_l + 0.5 mm) }
+  cavity = cut(cavity_plan, depth: 8 mm)
+  // Виріз під Type-C, знизу його закриває ребро на кришці
+  sketch usb_plan on xy(73.6 mm) { u = rect(9.6 mm, 4 mm, center: [0, -board_l / 2 - 1 mm]) }
+  usb_notch = cut(usb_plan, depth: 7 mm)
+  // Ніша під пластиковий корпус штекера, щоб він заходив до кінця
+  sketch niche_plan on xy(75.3 mm) { n = rect(13.6 mm, 8 mm, center: [0, -board_l / 2 - 5.45 mm]) }
+  plug_niche = cut(niche_plan, depth: 8 mm)
+  // Упори згори на край плати, де немає деталей
+  sketch post_plan on xy(75.1 mm) {
+    p = rect(1.8 mm, 1.2 mm, center: [8.8 mm, 11.5 mm]) + rect(7 mm, 1.2 mm, center: [-6 mm, 11.5 mm]) + rect(1.8 mm, 1.2 mm, center: [8.8 mm, -11.5 mm]) + rect(1.8 mm, 1.2 mm, center: [-8.8 mm, -11.5 mm])
+  }
+  posts = extrude(post_plan, 5.1 mm, down: true)
+  // Трубка навколо світлодіода, щоб світилася лише крапка
+  sketch tube_plan on xy(75.1 mm) { t = circle(d: 6.6 mm, center: [-5.7 mm, 5.9 mm]) - circle(d: 5 mm, center: [-5.7 mm, 5.9 mm]) }
+  tube = extrude(tube_plan, 3.9 mm, down: true)
+  sketch window_plan on xy(75.9 mm) { w = circle(d: 5 mm, center: [-5.7 mm, 5.9 mm]) }
+  window = cut(window_plan, depth: 0.8 mm)
+  // Язички кнопок, RST трохи втоплено
+  sketch boot_under on xy(75.6 mm) { t = rect(5 mm, 9.6 mm, center: [4.7 mm, -6 mm]) }
+  boot_thin = cut(boot_under, depth: 0.5 mm)
+  sketch rst_over on body.top { t = rect(5 mm, 9.2 mm, center: [-4.9 mm, -5.8 mm]) }
+  rst_low = cut(rst_over, depth: 0.4 mm)
+  sketch rst_under on xy(75.2 mm) { t = rect(5 mm, 9.6 mm, center: [-4.9 mm, -6 mm]) }
+  rst_thin = cut(rst_under, depth: 0.1 mm)
+  sketch slot_plan on body.top {
+    s = rect(0.6 mm, 10.4 mm, center: [1.9 mm, -6 mm]) + rect(0.6 mm, 10.4 mm, center: [7.5 mm, -6 mm]) + rect(6.2 mm, 0.6 mm, center: [4.7 mm, -1.1 mm]) + rect(0.6 mm, 10.4 mm, center: [-2.1 mm, -6 mm]) + rect(0.6 mm, 10.4 mm, center: [-7.7 mm, -6 mm]) + rect(6.2 mm, 0.6 mm, center: [-4.9 mm, -1.1 mm])
+  }
+  slots = cut(slot_plan, depth: 1.4 mm)
+  sketch boot_pin_plan on xy(75.6 mm) { n = circle(d: 2.6 mm, center: [4.7 mm, -3.7 mm]) }
+  boot_pin = extrude(boot_pin_plan, 5.3 mm - button_h, down: true)
+  sketch rst_pin_plan on xy(75.2 mm) { n = circle(d: 2.6 mm, center: [-4.9 mm, -3.7 mm]) }
+  rst_pin = extrude(rst_pin_plan, 4.9 mm - button_h, down: true)
+  sketch marks on body.top { t = text("BOOT", height: 2.4 mm, font: bold, at: [4.7 mm, 0 mm], align: center) + text("RST", height: 2.4 mm, font: bold, at: [-4.9 mm, 0 mm], align: center) }
+  letters = cut(marks, depth: 0.4 mm)
+  // Обідок навколо світлодіода
+  sketch ring_plan on body.top { r = circle(d: 6.8 mm, center: [-5.7 mm, 5.9 mm]) - circle(d: 5.6 mm, center: [-5.7 mm, 5.9 mm]) }
+  ring = cut(ring_plan, depth: 0.3 mm)
+  screws = hole(ears.top, at: [[14.8 mm, 0], [-14.8 mm, 0]], d: 3.4 mm)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

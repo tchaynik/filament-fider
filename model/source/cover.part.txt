@@ -29,8 +29,22 @@ part "Кришка модуля подачі" {
   front_opening = cut(front_cut, depth: 12 mm)
   // Виріз під бокову панель роз'ємів
   frame port = place(origin: [46.111 mm, -132.82 mm, 0], z: [0.9315, -0.3639, 0], x: [0.3639, 0.9315, 0])
-  sketch port_cut on port { doorway = rect(38.8 mm, 57.4 mm, center: [0, 28.7 mm], corner: [0, 0, 3 mm, 3 mm]) }
+  sketch port_cut on port { doorway = rect(38.8 mm, 32.4 mm, center: [0, 16.2 mm], corner: [0, 0, 3 mm, 3 mm]) }
   port_opening = cut(port_cut, depth: 10 mm)
+  // Посадка плати ESP32 під напливом. Плата лежить на смужках і язику посередині, дроти йдуть униз обабіч язика
+  param pcb_t: length = 1.2 mm in 0.8..1.8 mm "Товщина плати ESP32"
+  sketch wires_plan on body.top { w = rect(18 mm, 21.4 mm, center: [0, -113 mm], corner: 1 mm) - rect(5 mm, 14 mm, center: [0, -107.6 mm]) }
+  wires = cut(wires_plan, depth: 4 mm)
+  sketch tongue_plan on xy(62 mm) { t = rect(5 mm, 13.2 mm, center: [0, -107.9 mm]) }
+  tongue = extrude(tongue_plan, 8 mm - pcb_t)
+  sketch rails_plan on xy(67 mm) { r = rect(18 mm, 0.9 mm, center: [0, -101.6 mm]) + rect(6 mm, 0.9 mm, center: [0, -124.4 mm]) + rect(1.1 mm, 0.9 mm, center: [8.45 mm, -124.4 mm]) + rect(1.1 mm, 0.9 mm, center: [-8.45 mm, -124.4 mm]) }
+  rails = extrude(rails_plan, 3 mm - pcb_t)
+  // Ребро під роз'ємом не дає витягти плату разом зі штекером
+  sketch stop_plan on xy(67 mm) { s = rect(9.2 mm, 1.1 mm, center: [0, -125.45 mm]) }
+  usb_stop = extrude(stop_plan, 2.8 mm)
+  sketch cap_plan on xy(57 mm) { p = circle(d: 7 mm, center: [14.8 mm, -113 mm]) + circle(d: 7 mm, center: [-14.8 mm, -113 mm]) }
+  cap_posts = extrude(cap_plan, 9.5 mm)
+  cap_taps = hole(body.top, at: [[14.8 mm, -113 mm], [-14.8 mm, -113 mm]], d: 2.8 mm, depth: 10 mm)
   // Кнопки каналів A і B
   key_holes = hole(body.top, at: [[25 mm, -98 mm], [-25 mm, -98 mm]], d: 16.6 mm)
   // Позначки каналів

@@ -131,24 +131,9 @@
 <polyline points="420,684 420,676" fill="none" stroke="#222" stroke-width="2.4"/>
 <text x="310" y="693" text-anchor="end" font-size="13" fill="#1b1f23" font-weight="700">Кнопка B</text>
 <text x="310" y="709" text-anchor="end" font-size="12" fill="#555">на кришці</text>
-<polyline points="600,760 440,760" fill="none" stroke="#1565c0" stroke-width="2"/>
-<polyline points="586,760 600,760" fill="none" stroke="#1565c0" stroke-width="2"/>
-<text x="608" y="764.5" text-anchor="start" font-size="13" fill="#1b1f23" font-weight="700">0</text>
-<text x="636" y="764.5" text-anchor="start" font-size="12" fill="#444">BOOT</text>
-<polyline points="400,760 330,760 330,762" fill="none" stroke="#222" stroke-width="2"/>
-<polyline points="330,762 330,770" fill="none" stroke="#222" stroke-width="2"/>
-<polyline points="321,770 339,770" fill="none" stroke="#222" stroke-width="2"/>
-<polyline points="324,774 336,774" fill="none" stroke="#222" stroke-width="2"/>
-<polyline points="327,778 333,778" fill="none" stroke="#222" stroke-width="2"/>
-<circle cx="440" cy="760" r="3.6" fill="#1565c0"/>
-<circle cx="400" cy="760" r="3.6" fill="#222"/>
-<polyline points="400,750 440,750" fill="none" stroke="#222" stroke-width="2.4"/>
-<polyline points="420,750 420,742" fill="none" stroke="#222" stroke-width="2.4"/>
-<text x="310" y="759" text-anchor="end" font-size="13" fill="#1b1f23" font-weight="700">Кнопка BOOT</text>
-<text x="310" y="775" text-anchor="end" font-size="12" fill="#555">бокова панель, разом із кнопкою на платі</text>
 <rect x="130" y="826" width="230" height="56" rx="6" fill="#e3f4f1" stroke="#444" stroke-width="1.6"/>
-<text x="245" y="849" text-anchor="middle" font-size="13" fill="#1b1f23" font-weight="700">Type-C на боковій панелі</text>
-<text x="245" y="868" text-anchor="middle" font-size="12" fill="#1b1f23">подовжувач із лініями даних</text>
+<text x="245" y="849" text-anchor="middle" font-size="13" fill="#1b1f23" font-weight="700">Кабель Type-C</text>
+<text x="245" y="868" text-anchor="middle" font-size="12" fill="#1b1f23">прошивання, налагодження</text>
 <polyline points="360,854 600,854" fill="none" stroke="#00796b" stroke-width="6"/>
 <text x="480" y="843" text-anchor="middle" font-size="12" fill="#1b1f23">кабель USB</text>
 <text x="608" y="858" text-anchor="start" font-size="13" fill="#1b1f23" font-weight="700">USB-C плати</text>
@@ -162,8 +147,8 @@
 <polyline points="734,997 746,997" fill="none" stroke="#222" stroke-width="2"/>
 <polyline points="737,1001 743,1001" fill="none" stroke="#222" stroke-width="2"/>
 <text x="740" y="964" text-anchor="middle" font-size="12" fill="#1b1f23" font-weight="700">GND</text>
-<text x="710" y="900" text-anchor="middle" font-size="12" fill="#444">RGB на платі, GPIO 48,</text>
-<text x="710" y="916" text-anchor="middle" font-size="12" fill="#444">повторює індикатор</text>
+<text x="710" y="900" text-anchor="middle" font-size="12" fill="#444">На самій платі: BOOT (GPIO 0),</text>
+<text x="710" y="916" text-anchor="middle" font-size="12" fill="#444">RST, індикатор RGB (GPIO 48)</text>
 <rect x="1090" y="270" width="180" height="150" rx="6" fill="#eef3fb" stroke="#444" stroke-width="1.6"/>
 <text x="1220" y="332" text-anchor="middle" font-size="15" fill="#1b1f23" font-weight="700">TMC2209</text>
 <text x="1220" y="352" text-anchor="middle" font-size="13" fill="#1b1f23" font-weight="700">мотор A</text>
@@ -310,28 +295,6 @@
 <text x="812" y="494.5" text-anchor="end" font-size="13" fill="#1b1f23" font-weight="700">18</text>
 <text x="786" y="494.5" text-anchor="end" font-size="12" fill="#444">UART RX</text>
 <circle cx="1010" cy="490" r="3.6" fill="#1565c0"/>
-<rect x="1090" y="770" width="180" height="84" rx="6" fill="#f3ecfa" stroke="#444" stroke-width="1.6"/>
-<text x="1196" y="796" text-anchor="middle" font-size="13" fill="#1b1f23" font-weight="700">Індикатор</text>
-<text x="1196" y="814" text-anchor="middle" font-size="12" fill="#1b1f23">WS2812B, над</text>
-<text x="1196" y="830" text-anchor="middle" font-size="12" fill="#1b1f23">кнопкою BOOT</text>
-<polyline points="820,830 1090,830" fill="none" stroke="#1565c0" stroke-width="2"/>
-<text x="812" y="834.5" text-anchor="end" font-size="13" fill="#1b1f23" font-weight="700">38</text>
-<text x="786" y="834.5" text-anchor="end" font-size="12" fill="#444">індикатор</text>
-<rect x="890" y="824" width="40" height="12" fill="#fff" stroke="#1565c0" stroke-width="2"/>
-<text x="910" y="819" text-anchor="middle" font-size="12" fill="#1b1f23">330 Ом</text>
-<text x="1098" y="834" text-anchor="start" font-size="12.5" fill="#1b1f23" font-weight="700">DIN</text>
-<rect x="869.4" y="780" width="71.2" height="20" rx="4" fill="#d9730d"/>
-<text x="905.0" y="794.5" text-anchor="middle" font-size="12.5" fill="#fff" font-weight="700">5V плати</text>
-<polyline points="942,790 1090,790" fill="none" stroke="#d9730d" stroke-width="2"/>
-<path d="M1000,781 L1000,799 L1017,790 Z" fill="#d9730d"/>
-<polyline points="1017,780 1017,800" fill="none" stroke="#d9730d" stroke-width="3"/>
-<text x="1009" y="774" text-anchor="middle" font-size="12" fill="#1b1f23">1N4148</text>
-<text x="1098" y="794" text-anchor="start" font-size="12.5" fill="#1b1f23" font-weight="700">5V</text>
-<text x="1250" y="848" text-anchor="middle" font-size="11.5" fill="#1b1f23" font-weight="700">GND</text>
-<polyline points="1250,854 1250,862" fill="none" stroke="#222" stroke-width="2"/>
-<polyline points="1241,862 1259,862" fill="none" stroke="#222" stroke-width="2"/>
-<polyline points="1244,866 1256,866" fill="none" stroke="#222" stroke-width="2"/>
-<polyline points="1247,870 1253,870" fill="none" stroke="#222" stroke-width="2"/>
 <rect x="1090" y="900" width="180" height="84" rx="6" fill="#fff" stroke="#444" stroke-width="1.6"/>
 <text x="1180" y="925" text-anchor="middle" font-size="13" fill="#1b1f23" font-weight="700">Оптрон PC817</text>
 <polyline points="1180,934 1180,980" fill="none" stroke="#888" stroke-width="1.6" stroke-dasharray="5 4"/>
@@ -370,5 +333,5 @@
 <text x="690" y="1044.5" text-anchor="start" font-size="13" fill="#1b1f23">USB</text>
 <polyline points="756,1040 786,1040" fill="none" stroke="#555" stroke-width="4"/>
 <text x="794" y="1044.5" text-anchor="start" font-size="13" fill="#1b1f23">обмотки мотора</text>
-<text x="60" y="1070" text-anchor="start" font-size="12.5" fill="#555">Прошивка стенда поки використовує мотор A, датчики A і C та обидві кнопки. Мотор B, датчик B й оптрон підключені наперед.</text>
+<text x="60" y="1070" text-anchor="start" font-size="12.5" fill="#555">Плата стоїть у напливі на кришці. Лінії DIAG прошивка поки не читає.</text>
 </svg>

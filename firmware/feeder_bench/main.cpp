@@ -18,9 +18,8 @@ const int PIN_STEP[2] = {4, 8}, PIN_DIR[2] = {5, 9}, PIN_EN[2] = {6, 10};
 const int SWITCH_IN[2] = {12, 13}, SWITCH_COMMON = 14, BUTTON[2] = {15, 16};
 const int SIGNAL = 21;    // оптрон до принтера
 const int TMC_TX = 17, TMC_RX = 18;
-const int LIGHT = 38;     // індикатор на боковій панелі над BOOT: один WS2812B зі стрічки
 const int BOOT = 0;       // під час роботи вмикає Wi-Fi, затиснута при ввімкненні: режим прошивання
-const int RGB_LED = 48;   // такий самий світлодіод на платі, повторює індикатор
+const int RGB_LED = 48;   // індикатор: власний світлодіод плати, видно крізь наплив на кришці
 
 // Струм, швидкості й напрямок задаються на сторінці Wi-Fi, початкові значення в config.h і feeder.h
 const float R_SENSE = 0.11;                   // резистори на модулі драйвера, Ом
@@ -484,7 +483,6 @@ void loop() {
   Color c = light(showOf(dual, now.in.common, now.in.filament, dual.ready), bootButton.hint, millis(), config.brightness / 100);
   if (!(c == shown)) {
     shown = c;
-    rgbLedWriteOrdered(LIGHT, LED_COLOR_ORDER_GRB, c.r, c.g, c.b);
     rgbLedWrite(RGB_LED, c.r, c.g, c.b);
   }
 }
