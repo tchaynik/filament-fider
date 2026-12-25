@@ -14,6 +14,8 @@ enum class Show : uint8_t {
   Feed,     // подає: зелений, світить рівно
   Swap,     // заміна котушки: яскравий білий, два спалахи й пауза
   Refill,   // потрібна нова котушка: фіолетовий, повільно блимає
+  Manual,   // ручний режим: бірюзовий, що 2 с коротко гасне
+  Forgotten,  // ручний режим, а принтер уже тягне нитку: бірюзовий, блимає щосекунди
   Trouble,  // затор, нитка не заправилась або помилка: червоний, швидко блимає
 };
 
@@ -38,6 +40,8 @@ inline Color light(Show show, Hint hint, uint32_t ms, float brightness) {
     case Show::Feed: return dim(0, 200, 30);
     case Show::Swap: return t < 120 || (t >= 240 && t < 360) ? dim(255, 255, 255) : dark;
     case Show::Refill: return ms % 2000 < 1000 ? dim(150, 0, 255) : dark;
+    case Show::Manual: return ms % 2000 < 1800 ? dim(0, 60, 50) : dark;
+    case Show::Forgotten: return ms % 1000 < 500 ? dim(0, 200, 170) : dark;
     case Show::Trouble: return ms % 300 < 150 ? dim(255, 0, 0) : dark;
     default: {
       float x = (ms % 4000) / 2000.0f;
@@ -47,10 +51,11 @@ inline Color light(Show show, Hint hint, uint32_t ms, float brightness) {
   }
 }
 
-inline Show showOf(State s, bool driver) {
+inline Show showOf(const Feeder& f, bool driver) {
+  State s = f.state;
   if (!driver || s == State::Jam || s == State::NoSensor || s == State::NotLoaded) return Show::Trouble;
-  if (s == State::Feed || s == State::Manual || s == State::Load) return Show::Feed;
+  if (s == State::Feed || s == State::Manual || s == State::Load || s == State::Start || s == State::Retract) return Show::Feed;
   if (s == State::Tail || s == State::Done) return Show::Swap;  // хвіст старої нитки ще виходить
   if (s == State::Out) return Show::Refill;
-  return Show::Idle;
+  return f.automatic ? Show::Idle : f.forgotten() ? Show::Forgotten : Show::Manual;
 }

@@ -48,6 +48,7 @@ class Shell {
     }
     if (f_.state != State::Manual) mine_ = false;
     if (f_.state != last_) { last_ = f_.state; event("state", name(last_)); }
+    if (f_.automatic != auto_) { auto_ = f_.automatic; event("mode", auto_ ? "автоматика" : "ручний режим"); }
     if (f_.moveEnd != end_) {
       end_ = f_.moveEnd;
       if (end_ != MoveEnd::None && end_ != MoveEnd::Running) event(end_ == MoveEnd::Ok ? "move_ok" : "move_stopped", text(end_));
@@ -66,6 +67,7 @@ class Shell {
   Config& c_;
   cli::Line line_;
   State last_ = State::Empty;
+  bool auto_ = false;
   MoveEnd end_ = MoveEnd::None;
   bool json_ = false, plot_ = false, mine_ = false;
   uint32_t period_ = 0, sent_ = 0, heard_ = 0;
@@ -108,9 +110,9 @@ class Shell {
   static const uint8_t tmcSg = 0x41, tmcStatus = 0x6F;
 
   void fields(const Snapshot& s) {
-    out("\"ms\":%lu,\"state\":\"%s\",\"filament\":%d,\"common\":%d,\"carriage\":%.3f,\"carriage_ok\":%d,\"speed\":%.2f,\"fed\":%.2f,"
+    out("\"ms\":%lu,\"state\":\"%s\",\"auto\":%d,\"forgotten\":%d,\"filament\":%d,\"common\":%d,\"carriage\":%.3f,\"carriage_ok\":%d,\"speed\":%.2f,\"fed\":%.2f,"
         "\"hall_rear\":%.3f,\"hall_front\":%.3f,\"driver\":%d",
-        (unsigned long)b_.ms(), name(f_.state), s.filament, s.common, s.pos, s.posOk, s.speed, s.fed, s.hallRear, s.hallFront, s.driver);
+        (unsigned long)b_.ms(), name(f_.state), f_.automatic, f_.forgotten(), s.filament, s.common, s.pos, s.posOk, s.speed, s.fed, s.hallRear, s.hallFront, s.driver);
   }
 
   void telemetry() {
@@ -141,7 +143,8 @@ class Shell {
       fields(s);
       out(",\"move\":\"%s\",\"move_ok\":%d,\"button\":%d,\"wifi\":\"%s\",\"driver_trouble\":\"%s\"", text(f_.moveEnd), f_.moveEnd == MoveEnd::Ok, s.button, name(s.wifi), okReg ? b_.trouble(v) : "");
     } else {
-      out("Стан:       %s\nНитка:      %s, на виході %s\n", name(f_.state), s.filament ? "є" : "немає", s.common ? "є" : "немає");
+      out("Стан:       %s, %s%s\nНитка:      %s, на виході %s\n", name(f_.state), f_.automatic ? "автоматика" : "ручний режим",
+          f_.forgotten() ? ", а принтер уже тягне нитку: auto on" : "", s.filament ? "є" : "немає", s.common ? "є" : "немає");
       out("Каретка:    %.0f%%%s, датчики %.3f / %.3f В\n", s.pos * 100, s.posOk ? "" : " (магніта не видно)", s.hallRear, s.hallFront);
       out("Швидкість:  %.1f мм/с, подано %.1f мм\n", s.speed, s.fed);
       if (f_.moveEnd != MoveEnd::None) out("Ручна подача: %s\n", text(f_.moveEnd));
@@ -188,8 +191,8 @@ class Shell {
         return reply();
       case Op::Stop: f_.stop(); return reply();
       case Op::Auto:
-        if (!b_.snapshot().driver) return reply("драйвер не відповідає");
-        return reply(f_.start(b_.snapshot().fed) ? nullptr : "датчик не бачить нитки, вона чекає в резерві або мотор уже рухається");
+        if (r.what && !b_.snapshot().driver) return reply("драйвер не відповідає");
+        return reply(f_.setAutomatic(r.what) ? nullptr : "нитка ще не в трубці, спершу заправте її");
       case Op::Jog: {
         Snapshot s = b_.snapshot();
         if (!s.driver) return reply("драйвер не відповідає");

@@ -17,8 +17,13 @@ struct Settings {
 // спільний датчик на виході Y-з'єднувача: Done, поки він ще бачить хвіст, далі Out.
 // Load: заправляння кнопкою. У спільному каналі є інша нитка: до датчика каналу. Немає: до спільного
 // датчика, а далі трубкою до принтера, поки тримають. NotLoaded: нитка не дійшла до датчика.
+// Ready: нитка в трубці, ручний режим. Уперед мотор сам не подає, а зайву нитку відтягує.
+// Start: автоматика щойно ввімкнулась,
+// штовхає на повній швидкості. Каретка пішла вперед: нитку хтось тримає, далі Feed.
+// Не пішла: трубку, мабуть, знято, тож не висипаємо нитку далі.
+// Retract: нитки в трубці забагато, каретка на передньому упорі. Повільно відтягує до середини.
 // Tail: мотор подає, а каретка позаду. Або хвіст уже вийшов із шестерень, або це затор.
-enum class State : uint8_t { Empty, Load, Feed, Tail, Done, Out, NotLoaded, Jam, NoSensor, Manual };
+enum class State : uint8_t { Empty, Load, Ready, Start, Feed, Retract, Tail, Done, Out, NotLoaded, Jam, NoSensor, Manual };
 
 // Чим закінчилась ручна подача на задану відстань.
 enum class MoveEnd : uint8_t { None, Running, Ok, Stopped, NoFilament, Blocked, Jam, NoSensor };
@@ -33,7 +38,10 @@ inline const char* name(State s) {
   switch (s) {
     case State::Empty: return "EMPTY";
     case State::Load: return "LOAD";
+    case State::Ready: return "READY";
+    case State::Start: return "START";
     case State::Feed: return "FEED";
+    case State::Retract: return "RETRACT";
     case State::Tail: return "TAIL";
     case State::Done: return "DONE";
     case State::Out: return "OUT";
@@ -87,48 +95,71 @@ class Feeder {
     } else bounceC_ = 0;
     if (!present_ || !common_) reserve_ = tube_ = false;
 
-    // Нове натискання скидає помилку. Далі залежить від того, де нитка:
+    // Одиночне натискання скидає помилку. Далі залежить від того, де нитка:
     // немає в каналі: заправити, друге натискання зупиняє;
     // чекає в резерві або йде заміна: нічого, нею керує автоматика;
     // не дійшла до спільного датчика: довести до нього;
-    // дійшла, трубка ще порожня: вести трубкою, поки тримають;
-    // трубка заповнена: увімкнути подачу, утримання додає нитку вручну.
+    // у трубці: в ручному режимі вести, поки тримають, доки каретка не піде вперед.
     bool pressed = button && !wasButton_;
     wasButton_ = button;
-    if (pressed) {
+    if (pressed && !(automatic && motorOn() && state != State::Load && state != State::Manual)) {
       endMove(MoveEnd::Stopped);
-      hungryFrom_ = fedMm;
       if (state == State::Load || (present_ && (reserve_ || swapping))) state = State::Empty;
       else if (!present_) load(fedMm, LOAD_MM, false);
       else if (!common_) load(fedMm, TO_COMMON_MM + LOST_MM, true);
-      else if (tube_) load(fedMm, 0, true);
-      else { state = State::Feed; holding_ = true; }
+      else if (automatic) state = State::Empty;  // помилку скинуто, автоматика почне знову
+      else { state = State::Load; pipe_ = true; }
     }
-    if (!button) holding_ = false;
-    if (holding_ && present_) {
-      state = posOk ? State::Feed : State::NoSensor;
-      if (!posOk) { holding_ = false; return speed = 0; }
-      hungryFrom_ = fedMm;
-      return ramp(pos < cfg.fullAt ? cfg.jogSpeed : 0, dt);
-    }
+    // Нитку заправляють у порожню трубку: далі її вестиме людина, тож автоматику ввімкнуть потім.
+    if (state == State::Load && toCommon_) automatic = false;
+    if (automatic && state == State::Empty && inTube() && !tube_ && !swapping) { state = State::Start; hungryFrom_ = fedMm; }
+    late_ = !automatic && inTube() && (state == State::Ready || (state == State::Empty && !tube_)) && posOk && pos < cfg.hungryAt ? late_ + dt : 0;
     // Датчик каналу звільнився: хвіст уже за шестернями, принтер дотягне його сам. Далі лише кнопка.
-    if (!present_ && (state == State::Feed || state == State::Tail || state == State::Jam)) state = State::Done;
+    if (!present_ && state == State::Ready && !automatic) state = State::Empty;
+    if (!present_ && (state == State::Ready || state == State::Start || state == State::Retract || state == State::Feed || state == State::Tail || state == State::Jam)) state = State::Done;
     if (state == State::Done && !common_) state = State::Out;
 
     float want = 0;
     switch (state) {
+      case State::Ready:
+        if (!posOk || !common_ || swapping) { front_ = 0; break; }
+        if (pos <= 0.95f) limit_ = false;
+        if (automatic && !limit_) { state = State::Start; hungryFrom_ = fedMm; break; }
+        front_ = pos > 0.95f && !button && !limit_ ? front_ + dt : 0;
+        if (front_ > FRONT_S) { state = State::Retract; hungryFrom_ = fedMm; }
+        break;
+      case State::Start:
+        if (!posOk) { state = State::NoSensor; break; }
+        if (pos > cfg.fullAt - 0.1f) { state = State::Feed; front_ = 0; hungryFrom_ = fedMm; }
+        else if (fedMm - hungryFrom_ > START_MM) { state = State::Jam; break; }
+        want = cfg.maxSpeed;
+        break;
+      case State::Retract:
+        if (!posOk) { state = State::NoSensor; break; }
+        // Датчик C звільнився: кінчик ось-ось вийде з Y-з'єднувача, далі не тягнемо.
+        if (!common_ || swapping) { state = State::Empty; speed = 0; break; }
+        if (pos <= 0.5f) { state = automatic ? State::Feed : State::Ready; front_ = 0; hungryFrom_ = fedMm; break; }
+        if (hungryFrom_ - fedMm >= RETRACT_MM) { state = State::Ready; front_ = 0; limit_ = true; speed = 0; break; }
+        want = -RETRACT_SPEED;
+        break;
       case State::Feed:
       case State::Tail:
         if (!posOk) { state = State::NoSensor; break; }
+        front_ = pos > 0.95f && common_ && !swapping ? front_ + dt : 0;
+        if (front_ > FRONT_S) { state = State::Retract; hungryFrom_ = fedMm; break; }
         if (pos > cfg.hungryAt) {
           state = State::Feed;
           hungryFrom_ = fedMm;
+          fall_ = 0;
           average_ += (speed - average_) * dt / 10;
           if ((sample_ += dt) > 10) { sample_ = 0; usual_ = next_; next_ = average_; }
         } else if (state == State::Feed && fedMm - hungryFrom_ > cfg.jamMm) {
+          // Без подачі каретка їде назад зі швидкістю принтера. Чекаємо вдвічі довше, ніж він тягнув би хвіст.
+          float slow = (cfg.hungryAt - fmaxf(pos, 0.05f)) * 16 / fmaxf(fall_, 0.01f);
+          if (usual_ > 0) slow = fminf(slow, usual_);
           state = State::Tail;
-          wait_ = fminf(120, fmaxf(10, 2 * GEAR_TO_SENSOR / fmaxf(usual_, 0.1f)));
-        }
+          wait_ = fmaxf(10, 2 * GEAR_TO_SENSOR / fmaxf(slow, 0.1f));  // до 10 хв
+        } else if (pos > 0.05f) fall_ += dt;
         if (state == State::Tail) {  // хвіст принтер витягне за відомий час, а затор ні
           if ((wait_ -= dt) <= 0) { state = State::Jam; break; }
           want = fminf(cfg.maxSpeed, 1.5f * usual_ + 1);
@@ -137,11 +168,11 @@ class Feeder {
         want = regulate(pos);
         break;
       case State::Load:
-        if (tube_) {  // трубка до принтера: лише поки тримають кнопку
-          if (!button) { if (speed == 0) state = State::Empty; break; }
+        if (pipe_) {  // трубка до принтера: лише поки тримають кнопку
+          if (!button || !present_) { if (speed == 0) { state = State::Ready; front_ = 0; limit_ = false; } break; }
           if (!posOk) { state = State::NoSensor; break; }
           want = regulate(pos);
-          if (pos > cfg.fullAt - 0.1f) { state = State::Feed; tube_ = false; hungryFrom_ = fedMm; }  // уперлась в екструдер принтера
+          if (pos > cfg.fullAt - 0.1f) { state = State::Ready; tube_ = false; }  // уперлась в екструдер принтера
           break;
         }
         if (present_ && !reached_) {
@@ -153,7 +184,7 @@ class Feeder {
         if (reached_ && toCommon_ && (common_ || swapping)) {
           // Спрацював зарано: це інша нитка. Стоїмо, далі керує автоматика.
           if (swapping || fedMm - reachedAt_ < TO_COMMON_MM - LOST_MM) reserve_ = true;
-          else tube_ = true;
+          else tube_ = pipe_ = true;
           if (reserve_ || !button) { state = State::Empty; speed = 0; }
           break;
         }
@@ -186,17 +217,24 @@ class Feeder {
     return ramp(want, dt);
   }
 
-  void stop() { endMove(MoveEnd::Stopped); state = State::Empty; speed = 0; }
-  bool motorOn() const { return state == State::Feed || state == State::Tail || state == State::Manual || state == State::Load; }
-
-  // Автоматична подача без кнопки. false, якщо нитки немає або мотор уже рухається.
-  bool start(float fedMm) {
-    if (!present_ || motorOn() || reserve_ || swapping) return false;
-    tube_ = false;
-    state = State::Feed;
-    hungryFrom_ = fedMm;
+  // Автоматика: подача за кареткою, відтягування зайвої нитки, заміна котушки. Без неї мотор
+  // рухають лише кнопка й команди. Значення треба зберігати, щоб після вимкнення живлення друк ішов далі.
+  bool automatic = false;
+  // false, якщо вмикати рано: нитка ще не в трубці.
+  bool setAutomatic(bool on) {
+    if (on && !inTube() && !swapping) return false;
+    automatic = on;
+    if (on) tube_ = false;
+    if (state == State::Load || state == State::Manual) return true;
+    if (present_) { state = on || !inTube() ? State::Empty : State::Ready; speed = front_ = 0; }
     return true;
   }
+  // Автоматику забули ввімкнути, а принтер уже забрав запас нитки.
+  bool forgotten() const { return late_ > 2; }
+
+  void stop() { automatic = false; endMove(MoveEnd::Stopped); state = State::Empty; speed = 0; }
+  bool motorOn() const { return state == State::Feed || state == State::Tail || state == State::Manual || state == State::Load ||
+           state == State::Start || state == State::Retract; }
 
   static constexpr float BLIND_MM = 50, MOVE_MM = 500;
   static constexpr float GEAR_TO_SENSOR = 30;  // мм, за моделлю, виміряти
@@ -204,6 +242,9 @@ class Feeder {
   static constexpr float RESERVE_MM = 5;       // стільки після датчика, щоб нитка лежала на ньому надійно
   static constexpr float TO_COMMON_MM = 67;    // від датчика каналу до спільного, за моделлю, виміряти
   static constexpr float LOST_MM = 25;         // стільки понад відстань, а датчик не спрацював: нитка не дійшла
+  static constexpr float START_MM = 60;        // стільки штовхати, доки каретка не пішла вперед
+  static constexpr float FRONT_S = 1;          // стільки стояти на передньому упорі до ретракту
+  static constexpr float RETRACT_MM = 80, RETRACT_SPEED = 10;  // не більше за раз, мм і мм/с
   // Подати mm (від'ємне: назад). Повертає причину відмови або nullptr.
   const char* move(float mm, float mmPerS, bool posOk, float fedMm) {
     if (motorOn()) return "мотор уже рухається, спершу stop";
@@ -222,13 +263,16 @@ class Feeder {
   }
 
  private:
-  bool present_ = false, wasButton_ = false, holding_ = false;
+  bool present_ = false, wasButton_ = false;
+  float front_ = 0, late_ = 0;  // с, каретка на передньому упорі; каретка позаду в ручному режимі
   bool common_ = false;
   bool reached_ = false, toCommon_ = false;  // заправляння: пройшла датчик каналу, веземо до спільного
   bool reserve_ = false;   // нитка чекає за датчиком каналу, у спільному чужа
   bool tube_ = false;      // нитка на спільному датчику, трубка до принтера ще порожня
+  bool limit_ = false;     // відтягнуто найбільше, що можна за раз: чекаємо, доки каретка відійде від упору
+  bool pipe_ = false;      // заправляння: ведемо трубкою, поки тримають кнопку
   float bounceC_ = 0, reachedAt_ = 0;
-  float bounce_ = 0, hungryFrom_ = 0, average_ = 0, sample_ = 0, next_ = 0, usual_ = 0, wait_ = 0, loadTo_ = 0;  // usual_: швидкість подачі 10–20 с тому
+  float bounce_ = 0, hungryFrom_ = 0, average_ = 0, sample_ = 0, next_ = 0, usual_ = 0, wait_ = 0, fall_ = 0, loadTo_ = 0;  // usual_: швидкість подачі 10–20 с тому
   float target_ = 0, moveSpeed_ = 0, blindFrom_ = -1;
   int sign_ = 1;
 
@@ -236,9 +280,11 @@ class Feeder {
   void load(float fedMm, float mm, bool known) {
     state = State::Load;
     reached_ = toCommon_ = known;
+    pipe_ = false;
     reachedAt_ = fedMm - TO_COMMON_MM;
     loadTo_ = fedMm + mm;
   }
+  bool inTube() const { return present_ && common_ && !reserve_; }
   float regulate(float pos) const {
     float v = cfg.maxSpeed * (cfg.fullAt - pos) / (cfg.fullAt - cfg.hungryAt);
     return v < 0 ? 0 : v > cfg.maxSpeed ? cfg.maxSpeed : v;

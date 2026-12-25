@@ -42,9 +42,9 @@ inline const Reg REGS[] = {{"GCONF", 0x00}, {"GSTAT", 0x01}, {"IFCNT", 0x02}, {"
 const char HELP[] =
     "Рух\n"
     "  feed ММ [ММ/С]     подати, від'ємне число відтягує (без каретки до 50 мм)\n"
-    "  auto               подавати за кареткою, нитка вже на датчику\n"
+    "  auto on|off        автоматика або ручний режим, як кнопки A і B разом\n"
     "  jog                протягнути трохи нитки, до 20 мм\n"
-    "  stop               зупинити мотор (коротко: s)\n"
+    "  stop               зупинити мотор і вимкнути автоматику (коротко: s)\n"
     "Стан\n"
     "  status             усе одразу\n"
     "  watch [МС|off]     рядок стану кожні МС, типово 200\n"
@@ -120,7 +120,11 @@ inline Request parse(const char* line) {
   if (is("help") || is("?")) return simple(Op::Help);
   if (is("status")) return simple(Op::Status);
   if (is("stop") || is("s")) { r.op = Op::Stop; return r; }  // стоп спрацьовує навіть із зайвими словами
-  if (is("auto")) return simple(Op::Auto);
+  if (is("auto")) {
+    r.op = Op::Auto;
+    r.what = !same(w[1], "off");
+    return n == 1 || (n == 2 && (!r.what || same(w[1], "on"))) ? r : bad("auto on або auto off");
+  }
   if (is("defaults")) return simple(Op::Defaults);
   if (is("driver") || is("d")) return simple(Op::Driver);
   if (is("regs")) return simple(Op::Regs);

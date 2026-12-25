@@ -3,11 +3,12 @@
 #include <cstring>
 #include <deque>
 #include <string>
+#include "../feeder_bench/buttons.h"
 #include "../feeder_bench/config.h"
 #include "../feeder_bench/cli.h"
 #include "../feeder_bench/light.h"
 #include "../feeder_bench/tmc2209.h"
-struct Rig { Feeder f; float p=8, fed=0, t=0, lo=99, hi=-99; bool jam=false;
+struct Rig { void go(){ assert(f.setAutomatic(true)); run(.1,0); } Feeder f; float p=8, fed=0, t=0, lo=99, hi=-99; bool jam=false;
   void run(float s, float pull, bool fil=true, bool btn=false, bool ok=true, bool com=true){ lo=99;hi=-99;
     for(int i=0;i<s*500;i++){ float v=f.update(.002f,fil,com,btn,ok,p/16,fed); if(!f.motorOn())v=0;
       fed+=v*.002f; p+=((jam?0:v)-pull)*.002f; if(p<0)p=0; if(p>16)p=16; lo=fminf(lo,p);hi=fmaxf(hi,p);} } };
@@ -22,11 +23,11 @@ int main(){
   Port a; assert(tmc::begin(a,ms,0,.5f,.2f,.11f)); printf("IRUN/IHOLD %08x\n",a.reg[0x10]); assert((256>>(a.reg[0x6C]>>24&15))==tmc::MICROSTEPS && (a.reg[0]&4));
   Port b; b.alive=false; assert(!tmc::begin(b,ms,0,.5f,.2f,.11f));
   { Rig r; r.run(2,0); assert(r.fed==0); }                       // сам не стартує
-  for(float pull: {0.f,1.f,5.f,13.f,15.f,30.f}){ Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(3,pull); r.run(60,pull);
+  for(float pull: {0.f,1.f,5.f,13.f,15.f,30.f}){ Rig r; r.run(.2,0); r.go(); r.run(3,pull); r.run(60,pull);
     printf("екструдер %4.1f мм/с: каретка %.1f..%.1f мм, %s\n",pull,r.lo,r.hi,name(r.f.state)); assert(r.f.state==State::Feed && r.lo>0 && r.hi<16);}
-  { Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(2,13); float m=99,M=0; for(int i=0;i<40;i++){r.run(.5,13);m=fminf(m,r.lo);M=fmaxf(M,r.hi);r.run(.5,0);m=fminf(m,r.lo);M=fmaxf(M,r.hi);} printf("ривки 0/13: %.1f..%.1f мм\n",m,M); assert(m>0&&M<16);}
-  { Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(3,13); r.jam=true; float f0=r.fed; r.run(5,13); assert(r.f.state==State::Tail); r.run(125,13); printf("затор: %s, подано %.0f мм\n",name(r.f.state),r.fed-f0); assert(r.f.state==State::Jam); r.jam=false; r.run(.1,0,true,false); r.run(.1,0,true,true); r.run(3,5); assert(r.f.state==State::Feed);}
-  { Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(3,5); float f0=r.fed; r.run(20,5,false); printf("датчик звільнився: %s, подано ще %.1f мм\n",name(r.f.state),r.fed-f0); assert(r.f.state==State::Done && r.fed-f0<1); f0=r.fed; r.run(5,5,true); assert(r.fed==f0); r.run(.2,0,false); assert(r.f.state==State::Done); r.run(.02,0,false,false,true,false); r.run(.1,0,false); assert(r.f.state==State::Done); r.run(.1,0,false,false,true,false); assert(r.f.state==State::Out);}
+  { Rig r; r.run(.2,0); r.go(); r.run(2,13); float m=99,M=0; for(int i=0;i<40;i++){r.run(.5,13);m=fminf(m,r.lo);M=fmaxf(M,r.hi);r.run(.5,0);m=fminf(m,r.lo);M=fmaxf(M,r.hi);} printf("ривки 0/13: %.1f..%.1f мм\n",m,M); assert(m>0&&M<16);}
+  { Rig r; r.run(.2,0); r.go(); r.run(3,13); r.jam=true; float f0=r.fed; r.run(5,13); assert(r.f.state==State::Tail); r.run(125,13); printf("затор: %s, подано %.0f мм\n",name(r.f.state),r.fed-f0); assert(r.f.state==State::Jam); r.jam=false; r.run(.1,0,true,false); r.run(.1,0,true,true); r.run(3,5); assert(r.f.state==State::Feed);}
+  { Rig r; r.run(.2,0); r.go(); r.run(3,5); float f0=r.fed; r.run(20,5,false); printf("датчик звільнився: %s, подано ще %.1f мм\n",name(r.f.state),r.fed-f0); assert(r.f.state==State::Done && r.fed-f0<1); f0=r.fed; r.run(5,5,true); assert(r.fed==f0); r.run(.2,0,false); assert(r.f.state==State::Done); r.run(.02,0,false,false,true,false); r.run(.1,0,false); assert(r.f.state==State::Done); r.run(.1,0,false,false,true,false); assert(r.f.state==State::Out);}
   // заправляння одним натисканням: дійшла до датчика, не дійшла, зупинили, кнопку не відпускають
   { Rig r; r.run(.2,0,false); r.run(.1,0,false,true); while(r.fed<63) r.run(.002f,0,false); assert(r.f.state==State::Load); float f0=r.fed; r.run(3,0); printf("заправляння: %s, %.1f мм після датчика\n",name(r.f.state),r.fed-f0); assert(r.f.state==State::Empty && r.fed-f0>5 && r.fed-f0<6.5f); }
   { Rig r; r.run(.2,0,false); r.run(.1,0,false,true); r.run(20,0,false); assert(r.f.state==State::NotLoaded && r.fed>=100 && r.fed<101); float f0=r.fed; r.run(.1,0,false,true); r.run(1,0,false); assert(r.f.state==State::Load && r.fed-f0>13); r.run(.1,0,false,true); f0=r.fed; r.run(5,0,false); assert(r.f.state==State::Empty && r.fed==f0); }
@@ -36,21 +37,54 @@ int main(){
   struct First { Feeder f; float fed=0, p=0; bool swapping=false, ok=true, lost=false; int foreign=0;
     void run(float s, bool btn){ for(int i=0;i<s*500;i++){ f.swapping=swapping; float v=f.update(.002f,fed>=63,foreign||(!lost&&fed>=130),btn,ok,p/16,fed); if(!f.motorOn())v=0; fed+=v*.002f; p=fminf(16,fmaxf(0,fed-1210)); } } };
   { First w; w.run(.2,false); w.run(.1,true); w.run(20,false); printf("перша котушка: %s, %.1f мм\n",name(w.f.state),w.fed); assert(w.f.state==State::Empty && w.fed>=130 && w.fed<132);
-    float a=w.fed; w.run(5,true); assert(w.f.state==State::Load && w.fed>a+150); w.run(1,false); a=w.fed; assert(w.f.state==State::Empty); w.run(5,false); assert(w.fed==a); w.run(60,true); printf("дійшла до принтера: %s, каретка %.1f мм\n",name(w.f.state),w.p); assert(w.f.state==State::Feed && w.p>11 && w.p<14); a=w.fed; w.run(5,true); w.run(1,false); w.run(5,true); assert(w.fed-a<.5f && w.f.state==State::Feed); }
-  { First w; w.run(.2,false); w.run(60,true); assert(w.f.state==State::Feed && w.p>11 && w.p<14); }  // кнопку не відпускали від початку
+    float a=w.fed; w.run(5,true); assert(w.f.state==State::Load && w.fed>a+150); w.run(1,false); a=w.fed; assert(w.f.state==State::Ready); w.run(5,false); assert(w.fed==a); w.run(60,true); printf("дійшла до принтера: %s, каретка %.1f мм\n",name(w.f.state),w.p); assert(w.f.state==State::Ready && w.p>10 && w.p<14); a=w.fed; w.run(5,true); w.run(1,false); assert(w.fed-a<.5f && w.f.state==State::Ready); }
+  { First w; w.run(.2,false); w.run(60,true); assert(w.f.state==State::Ready && w.p>10 && w.p<14); }  // кнопку не відпускали від початку
   { First w; w.swapping=true; w.run(.2,false); w.run(30,true); assert(w.f.state==State::Empty && w.fed>67 && w.fed<70); float a=w.fed; w.run(.1,false); w.run(5,true); assert(w.fed==a); }  // іде заміна
   { First w; w.run(.2,false); w.run(.1,true); while(w.fed<80) w.run(.002f,false); w.foreign=1; w.run(5,true); assert(w.f.state==State::Empty && w.fed<83); }  // у спільному з'явилась чужа нитка
   { First w; w.lost=true; w.run(.2,false); w.run(30,true); assert(w.f.state==State::NotLoaded && w.fed<157); }  // не дійшла до спільного
+  // трубка заповнена. q: скільки нитки зайвої, понад 16 мм каретка стоїть на упорі. free: трубку знято, мотор каретку не рухає
+  struct Tube { Feeder f; float q=11, fed=0, lack=0, lo=0; bool free=false, com=true, fil=true, sawRetract=false;
+    float p()const{return q<0?0:q>16?16:q;}
+    void run(float s, float pull, bool btn=false){ for(int i=0;i<s*500;i++){ float v=f.update(.002f,fil,com,btn,true,p()/16,fed); if(!f.motorOn())v=0; fed+=v*.002f; lo=fminf(lo,fed); if(!free)q+=(v-pull)*.002f; if(q<0){lack-=q;q=0;} sawRetract|=f.state==State::Retract; } }
+    void feed(){ run(.2f,0); assert(f.setAutomatic(true)); run(1,0); assert(f.state==State::Feed); } };
+  { Tube w; w.feed(); w.q=16+50; w.run(.9f,0); assert(!w.sawRetract); w.run(12,0); printf("зайвих 50 мм: відтягнуто %.0f мм, %s, каретка %.1f\n",-w.lo,name(w.f.state),w.p()); assert(w.f.state==State::Feed && -w.lo>55 && -w.lo<60 && w.p()>8 && w.p()<12.5f); w.run(20,5); assert(w.f.state==State::Feed && w.lack==0); }
+  { Tube w; w.feed(); w.q=16+120; w.run(60,0); printf("зайвих 120 мм: відтягнуто %.0f мм, %s\n",-w.lo,name(w.f.state)); assert(w.f.state==State::Ready && -w.lo<82); w.run(60,5); assert(w.f.state==State::Feed && w.lack==0); }
+  { Tube w; w.feed(); w.run(5,5); for(int i=0;i<60;i++){ w.run(.25f,-20); w.run(.25f,20); w.run(.5f,5);} assert(!w.sawRetract && w.lack==0); }  // ретракти принтера по 5 мм
+  { Tube w; w.feed(); w.f.swapping=true; w.q=30; w.run(30,0); assert(!w.sawRetract); }  // іде заміна
+  { Tube w; w.feed(); w.com=false; w.q=30; w.run(30,0); assert(!w.sawRetract); }
+  { Tube w; w.feed(); w.q=200; w.run(3,0); assert(w.sawRetract); w.com=false; w.run(.1f,0); float a=w.fed; w.f.swapping=true; w.run(10,0); assert(w.fed==a); }  // кінчик дійшов назад до C
+  for(float pull: {.2f,5.f,18.7f,30.f}){ Tube w; w.q=4; w.f.automatic=true; w.run(100,pull); printf("принтер потягнув %.1f мм/с: %s, нестача %.1f мм\n",pull,name(w.f.state),w.lack); assert(w.f.state==State::Feed && w.lack<1); }
+  { Tube w; w.feed(); w.run(5,5); w.run(.1f,5,true); w.run(5,5); w.run(3,5,true); w.run(20,5); assert(w.f.state==State::Feed && w.f.automatic && w.lack==0); }  // одиночна кнопка друку не заважає
+  // пауза автоматики: мотор стоїть, навіть коли каретка на упорі; знову ввімкнули
+  { Tube w; w.feed(); w.run(5,5); w.f.setAutomatic(false); float a=w.fed; w.run(20,0); assert(w.fed==a && w.f.state==State::Ready && !w.f.forgotten()); w.q=2; w.run(3,0); assert(w.fed==a && w.f.forgotten());
+    assert(w.f.setAutomatic(true)); w.run(5,5); assert(w.f.state==State::Feed && !w.f.forgotten()); w.f.stop(); w.run(1,0); assert(!w.f.automatic && w.f.state==State::Empty); }
+  // ручний режим: трубку натягнули із зайвою ниткою. Назад сам, уперед ні, зі stop і з натиснутою кнопкою стоїть
+  for(float extra: {50.f,120.f}){ Tube w; w.feed(); w.f.setAutomatic(false); float a=w.fed; w.q=16+extra; w.run(5,0,true); assert(w.fed>=a-.01f); w.run(40,0); printf("ручний режим, зайвих %.0f мм: відтягнуто %.0f мм, %s, каретка %.1f\n",extra,a-w.fed,name(w.f.state),w.p()); assert(w.f.state==State::Ready && !w.f.automatic && a-w.fed<82 && (extra>80 || w.p()<9)); a=w.fed; w.run(20,0); assert(w.fed==a);
+    w.q=2; w.run(20,0); assert(w.fed==a); w.f.stop(); w.q=60; w.run(20,0); assert(w.fed==a); }
+  { Tube w; w.feed(); w.f.setAutomatic(false); w.com=false; w.q=60; w.run(20,0); assert(!w.sawRetract); }
+  // трубку знято в ручному режимі: каретку рухають руками, мотор стоїть. Забули про паузу: не більше ніж 60 мм
+  { Tube w; w.run(.2f,0); w.free=true; for(float q: {16.f,40.f,10.f,5.f,2.f,16.f}){ w.q=q; w.run(10,0); } assert(w.fed==0 && w.lo==0);
+    w.q=2; w.f.setAutomatic(true); w.run(20,0); printf("автоматика зі знятою трубкою: %.0f мм, %s\n",w.fed,name(w.f.state)); assert(w.fed<62 && w.f.state==State::Jam); }
+  // ручний режим, трубка вільно висить: кнопка випускає нитку, сам мотор стоїть, доки каретка не на упорі. На упорі тягне не більше ніж 80 мм
+  { Tube w; w.feed(); w.f.setAutomatic(false); w.free=true; w.q=6; float a=w.fed; w.run(3,0,true); printf("знята трубка, кнопка 3 с: випущено %.0f мм\n",w.fed-a); assert(w.fed-a>50); a=w.fed; for(float q: {6.f,0.f,10.f,15.f}){ w.q=q; w.run(10,0); } assert(fabsf(w.fed-a)<3); a=w.fed; w.q=16; w.run(40,0); assert(a-w.fed>75 && a-w.fed<82); }
+  // друга котушка в резерв і перша в порожню трубку: режим лишається або стає ручним
+  { Rig r; r.f.automatic=true; r.run(.2,0,false); r.run(.1,0,false,true); r.run(1,0,false); r.run(3,0); assert(r.f.automatic && r.f.state==State::Empty); }
+  { First w; w.f.automatic=true; w.run(.2,false); w.run(.1,true); w.run(20,false); assert(!w.f.automatic && w.fed<132); }
+  { First w; assert(!w.f.setAutomatic(true)); }
+  // кнопки: дотик, утримання, обидві з різницею 0,15 с
+  { Buttons b; int both=0, a=0, bb=0; auto go=[&](float s,bool x,bool y){for(int i=0;i<s*500;i++){both+=b.update(.002f,x,y); a+=b.a; bb+=b.b;}};
+    go(.1f,true,false); go(.5f,false,false); assert(a==1 && !bb && !both); a=0; go(1,true,false); go(1,true,true); assert(a>700 && bb>300 && !both); go(1,false,false); a=bb=0;
+    for(int i=1;i<3;i++){ go(.15f,true,false); go(1,true,true); go(.3f,false,true); go(1,false,false); assert(both==i && !a && !bb); } }
   { First w; w.ok=false; w.run(.2,false); w.run(30,true); assert(w.f.state==State::NoSensor && w.fed<132); }
   // хвіст вийшов із шестерень: мотор крутиться вхолосту, поки принтер тягне останні 30 мм до датчика
-  for(float pull: {.2f,1.f,5.f,18.7f}){ Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(30,pull); r.jam=true; r.run(30/pull,pull); State mid=r.f.state; r.run(.2,pull,false); printf("хвіст за %.1f мм/с: %s, потім %s\n",pull,name(mid),name(r.f.state)); assert(r.f.state==State::Done); assert(pull<1 || mid==State::Tail || mid==State::Feed); }
-  { Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(30,5); r.jam=true; r.run(6,5); assert(r.f.state==State::Tail); r.jam=false; r.run(3,5); assert(r.f.state==State::Feed); }  // мотор прослизнув і знову взяв
-  { Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(1,5); r.run(.02,5,false); r.run(1,5); assert(r.f.state==State::Feed); r.run(1,5,true,false,false); assert(r.f.state==State::NoSensor);}
+  for(float pull: {.2f,1.f,5.f,18.7f}){ Rig r; r.run(.2,0); r.go(); r.run(30,pull); r.jam=true; r.run(30/pull,pull); State mid=r.f.state; r.run(.2,pull,false); printf("хвіст за %.1f мм/с: %s, потім %s\n",pull,name(mid),name(r.f.state)); assert(r.f.state==State::Done); assert(mid==State::Tail || mid==State::Feed); }
+  { Rig r; r.run(.2,0); r.go(); r.run(30,5); r.jam=true; r.run(6,5); assert(r.f.state==State::Tail); r.jam=false; r.run(3,5); assert(r.f.state==State::Feed); }  // мотор прослизнув і знову взяв
+  { Rig r; r.run(.2,0); r.go(); r.run(1,5); r.run(.02,5,false); r.run(1,5); assert(r.f.state==State::Feed); r.run(1,5,true,false,false); assert(r.f.state==State::NoSensor);}
   { Carriage c; float last=-1,x; auto h=[](float d){return 1.65f+.9f*powf(1+d*d/16,-1.5f);}; c.ratio(h(-2),h(-14),c.atRear); c.ratio(h(14),h(2),c.atFront);
     for(float y=-2;y<=14;y+=1){assert(c.position(h(y),h(y-12),x)); assert(x>=last); last=x;} assert(!c.position(1.65f,1.65f,x)); }
   { Config c; const Field&f=FIELDS[4]; assert(setField(c,f,"0,65")&&fabsf(c.runAmps-.65f)<1e-6f); assert(setField(c,f,"99")&&c.runAmps==.7f); for(auto t:{"","abc","1x","nan","inf"}) assert(!setField(c,f,t)); assert(c.runAmps==.7f);
     Config d; for(auto&g:FIELDS){float v=g.at(d);assert(v>=g.min&&v<=g.max);} assert(d.feed.jamMm==150); }
-  { Rig r; r.run(.2,0); r.run(.1,0,true,true); r.run(1,5); r.f.stop(); float a=r.fed; r.run(2,5); assert(r.fed==a && r.f.state==State::Empty); }
+  { Rig r; r.run(.2,0); r.go(); r.run(1,5); r.f.stop(); float a=r.fed; r.run(2,5); assert(r.fed==a && r.f.state==State::Empty); }
   // ручна подача: точна відстань у обидва боки, упор, кінець нитки, затор, каретки не видно
   for(float mm: {100.f,-30.f,0.5f}){ Rig r; r.run(.2,0); assert(!r.f.move(mm,20,true,r.fed)); r.p=2; r.run(10,mm>0?20:0); printf("feed %g: подано %.2f, %s\n",mm,r.fed,text(r.f.moveEnd)); assert(r.f.moveEnd==MoveEnd::Ok && fabsf(r.fed-mm)<.1f && r.f.state==State::Empty); }
   { Rig r; r.run(.2,0); assert(!r.f.move(200,20,true,r.fed)); r.run(10,0); assert(r.f.moveEnd==MoveEnd::Blocked && r.hi<16); }
@@ -84,10 +118,11 @@ int main(){
     on=true; assert(hold(21)==Hint::BlinkOwn && up()==BootButton::ResetAdmin && rest(.9f)==Hint::BlinkOwn && rest(.2f)==Hint::None); std=true; assert(hold(25)==Hint::BlinkStandard && up()==BootButton::ResetAdmin); }
   // індикатор: режими різняться і без кольору, лише яскравістю в часі
   { auto see=[](Show s,Hint h){std::string p; for(uint32_t t=0;t<12000;t+=20){Color c=light(s,h,t,.4f); p+=s==Show::Idle&&h==Hint::None?char('a'+c.g/8):char('0'+(c.r+c.g+c.b?1:0));} return p;};
-    std::string seen[5];
-    for(int i=0;i<5;i++){ seen[i]=see((Show)i,Hint::None); for(int j=0;j<i;j++) assert(seen[i]!=seen[j]); }
+    std::string seen[7];
+    for(int i=0;i<7;i++){ seen[i]=see((Show)i,Hint::None); for(int j=0;j<i;j++) assert(seen[i]!=seen[j]); }
     const Color blue={0,0,255}, yellow={255,170,0}, dark={0,0,0};
     for(int i=0;i<5;i++) assert(light((Show)i,Hint::On,400,1)==blue && light((Show)i,Hint::Off,0,1)==dark && light((Show)i,Hint::Standard,400,1)==yellow && light((Show)i,Hint::BlinkOwn,0,1)==blue && light((Show)i,Hint::BlinkOwn,400,1)==dark && light((Show)i,Hint::BlinkStandard,0,1)==yellow);
     assert(light(Show::Feed,Hint::None,0,0)==dark);
-    assert(showOf(State::Jam,true)==Show::Trouble && showOf(State::Feed,false)==Show::Trouble && showOf(State::Out,true)==Show::Refill && showOf(State::Done,true)==Show::Swap && showOf(State::NotLoaded,true)==Show::Trouble && showOf(State::Empty,true)==Show::Idle); }
+Feeder f; auto show=[&](State x,bool d=true){f.state=x; return showOf(f,d);};
+    assert(show(State::Jam)==Show::Trouble && show(State::Feed,false)==Show::Trouble && show(State::Out)==Show::Refill && show(State::Done)==Show::Swap && show(State::NotLoaded)==Show::Trouble && show(State::Empty)==Show::Manual); f.automatic=true; assert(show(State::Empty)==Show::Idle); }
   puts("усе пройшло"); }

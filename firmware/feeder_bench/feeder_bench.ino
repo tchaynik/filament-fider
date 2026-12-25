@@ -1,6 +1,7 @@
 // Стенд автоподавача: ESP32-S3 SuperMini, один TMC2209 з екструдером Creality K1, каретка, мікроперемикачі каналу й спільний.
 // Плата в Arduino IDE: "ESP32S3 Dev Module", USB CDC On Boot: Enabled.
 #include <Preferences.h>
+#include "buttons.h"
 #include "feeder.h"
 #include "light.h"
 #include "shell.h"
@@ -10,7 +11,7 @@
 // Виводи каналу A
 const int HALL_REAR = 1, HALL_FRONT = 2;
 const int PIN_STEP = 4, PIN_DIR = 5, PIN_EN = 6;
-const int SWITCH_IN = 12, SWITCH_COMMON = 14, BUTTON = 15;
+const int SWITCH_IN = 12, SWITCH_COMMON = 14, BUTTON = 15, BUTTON_B = 16;
 const int TMC_TX = 17, TMC_RX = 18;
 const int LIGHT = 38;     // індикатор на боковій панелі над BOOT: один WS2812B зі стрічки
 const int BOOT = 0;       // під час роботи вмикає Wi-Fi, затиснута при ввімкненні: режим прошивання
@@ -26,6 +27,7 @@ Feeder feeder;
 Preferences store;
 hw_timer_t* timer;
 bool driverOk = false;
+bool savedAuto = false;  // режим, записаний у пам'ять
 Config config;
 NetConfig net;
 bool newDriver = false;  // струм, напрямок і режим міняємо лише на стоячому моторі
@@ -186,6 +188,7 @@ void setup() {
   pinMode(SWITCH_IN, INPUT_PULLUP);
   pinMode(SWITCH_COMMON, INPUT_PULLUP);
   pinMode(BUTTON, INPUT_PULLUP);
+  pinMode(BUTTON_B, INPUT_PULLUP);
   pinMode(BOOT, INPUT_PULLUP);
 
   // Якщо програма на комп'ютері перестала читати порт, подача не має на неї чекати.
@@ -198,6 +201,7 @@ void setup() {
 
   delay(1500);  // щоб монітор порту встиг під'єднатись
   feeder.cfg = config.feed;
+  feeder.automatic = savedAuto = store.getBool("auto");
   applyDriver();
   shell.event("boot", driverOk ? "TMC2209 відповідає, список команд: help" : "TMC2209 не відповідає, перевірте 24 В, UART та адресу 0");
   web::begin();
@@ -215,8 +219,9 @@ void setup() {
 
 void loop() {
   static uint32_t last = micros();
-  static float buttonS = 0, bootS = 0;
-  static bool button = false, boot = false;
+  static float buttonS = 0, buttonBS = 0, bootS = 0;
+  static bool button = false, buttonB = false, boot = false;
+  static Buttons buttons;
   static BootButton bootButton;
   static Wifi wifiShown = Wifi::Off;
   uint32_t us = micros();
@@ -228,6 +233,10 @@ void loop() {
   bool raw = digitalRead(BUTTON) == LOW;
   buttonS = raw == button ? 0 : buttonS + dt;
   if (buttonS > 0.03f) { button = raw; buttonS = 0; }
+  raw = digitalRead(BUTTON_B) == LOW;
+  buttonBS = raw == buttonB ? 0 : buttonBS + dt;
+  if (buttonBS > 0.03f) { buttonB = raw; buttonBS = 0; }
+  if (buttons.update(dt, button, buttonB)) feeder.setAutomatic(!feeder.automatic);  // самій кнопці B поки нічим керувати
 
   raw = digitalRead(BOOT) == LOW;
   bootS = raw == boot ? 0 : bootS + dt;
@@ -257,7 +266,10 @@ void loop() {
   shell.tick();
   httpShell.tick();
 
-  float v = feeder.update(dt, filament, common, button && driverOk, posOk, pos, fed);
+  // До руху, бо запис гальмує кроки. Режим змінився під час руху: запишемо після зупинки.
+  if (feeder.automatic != savedAuto && stepRate == 0) store.putBool("auto", savedAuto = feeder.automatic);
+
+  float v = feeder.update(dt, filament, common, buttons.a && driverOk, posOk, pos, fed);
 
   bool on = driverOk && feeder.motorOn();
   if (!on) v = 0;
@@ -276,7 +288,7 @@ void loop() {
   bool fresh = false, request = false;
   static char line[sizeof web::line];
   if (xSemaphoreTake(web::lock, 0)) {
-    web::live = {feeder.state, pos, v, fed, posOk, filament, driverOk};
+    web::live = {feeder.state, pos, v, fed, posOk, filament, driverOk, common, feeder.automatic, feeder.forgotten()};
     if (web::changed) { config = web::config; web::changed = false; fresh = true; }
     else if (toPage) { web::config = config; toPage = false; }
     if (web::usersChanged) { web::usersChanged = false; usersUnsaved = true; }
@@ -305,7 +317,7 @@ void loop() {
   if (usersUnsaved && stepRate == 0) saveUsers();
 
   static Color shown = {1, 2, 3};  // неможливий колір, щоб перший раз записати
-  Color c = light(showOf(feeder.state, driverOk), bootButton.hint, millis(), config.brightness / 100);
+  Color c = light(showOf(feeder, driverOk), bootButton.hint, millis(), config.brightness / 100);
   if (!(c == shown)) {
     shown = c;
     rgbLedWriteOrdered(LIGHT, LED_COLOR_ORDER_GRB, c.r, c.g, c.b);

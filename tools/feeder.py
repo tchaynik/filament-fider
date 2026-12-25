@@ -202,7 +202,7 @@ class Feeder:
     def auto(self, seconds):
         """Подача за кареткою, наприкінці завжди стоп."""
         try:
-            self.send("auto")
+            self.send("auto on")
             self.listen(seconds, lambda m: m.get("event") == "state" and m["detail"] in ("JAM", "NO_SENSOR", "DONE", "EMPTY"))
             return self.send("status")
         finally:

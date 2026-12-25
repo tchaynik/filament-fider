@@ -13,7 +13,7 @@
 struct Live {
   State state = State::Empty;
   float pos = 0, speed = 0, fed = 0;
-  bool posOk = false, filament = false, driver = false;
+  bool posOk = false, filament = false, driver = false, common = false, automatic = false, forgotten = false;
 };
 
 namespace web {
@@ -189,7 +189,7 @@ void home() {
   if (!allowed(Role::Viewer, &u)) return;
   String h = "<h1>Подавач</h1><pre id=s>...</pre>";
   if (u.role >= Role::Operator)
-    h += "<button onclick=\"c('stop')\">Зупинити</button><button onclick=\"c('auto')\">Подавати</button><button onclick=\"c('jog')\">Протягнути трохи</button>";
+    h += "<button onclick=\"c('stop')\">Зупинити</button><button onclick=\"c('auto on')\">Автоматика</button><button onclick=\"c('auto off')\">Ручний режим</button><button onclick=\"c('jog')\">Протягнути трохи</button>";
   if (u.role >= Role::Expert) h += "<p><a href=/settings>Налаштування подачі</a></p>";
   if (u.role >= Role::Admin) h += "<p><a href=/wifi>Wi-Fi</a></p><p><a href=/users>Користувачі</a></p>";
   h += "<p><a href=/password>Змінити свій пароль</a></p><form method=post action=/logout><button>Вийти: ";
@@ -277,9 +277,10 @@ void state() {
   if (!allowed(Role::Viewer)) return;
   Live l;
   { Guard g; l = live; }
-  char b[256];
-  snprintf(b, sizeof b, "Стан: %s\nНитка після екструдера: %s\nКаретка: %.0f%%%s\nШвидкість: %.1f мм/с\nПодано: %.0f мм\nДрайвер: %s",
-           name(l.state), l.filament ? "є" : "немає", l.pos * 100, l.posOk ? "" : " (магніта не видно)", l.speed, l.fed,
+  char b[400];
+  snprintf(b, sizeof b, "Режим: %s\nСтан: %s\nНитка після екструдера: %s, на виході: %s\nКаретка: %.0f%%%s\nШвидкість: %.1f мм/с\nПодано: %.0f мм\nДрайвер: %s",
+           l.automatic ? "автоматика" : l.forgotten ? "ручний, а принтер уже тягне нитку. Увімкніть автоматику" : "ручний", name(l.state),
+           l.filament ? "є" : "немає", l.common ? "є" : "немає", l.pos * 100, l.posOk ? "" : " (магніта не видно)", l.speed, l.fed,
            l.driver ? "відповідає" : "не відповідає");
   server.send(200, "text/plain; charset=utf-8", b);
 }

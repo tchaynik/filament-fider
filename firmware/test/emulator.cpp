@@ -51,7 +51,7 @@ int main() {
     float v = e.f.update(.002f, e.filament, e.filament, false, e.posOk, e.p, e.fed);
     if (!e.f.motorOn()) v = 0;
     e.fed += v * .002f;
-    if (e.f.state == State::Feed) e.p += (v - 5) * .002f / 16;
+    if (e.f.state == State::Feed || e.f.state == State::Start) e.p += (v - 5) * .002f / 16;
     sh.tick();
     usleep(2000);
   }
