@@ -20,7 +20,7 @@ struct Snapshot {
   bool hall;  // обидва датчики Холла під'єднані
 };
 
-struct WifiInfo { Wifi mode; const char *ssid, *address; bool client; };
+struct WifiInfo { Wifi mode; const char *ssid, *address; bool client; const char* host; };
 
 template <class Board>
 class Shell {
@@ -333,11 +333,11 @@ class Shell {
         WifiInfo i = b_.wifiInfo();
         beginData();
         if (json_) {
-          out("\"mode\":\"%s\",\"client\":%d,\"address\":\"%s\",\"ssid\":\"", name(i.mode), i.client, i.address);
+          out("\"mode\":\"%s\",\"client\":%d,\"address\":\"%s\",\"host\":\"%s\",\"ssid\":\"", name(i.mode), i.client, i.address, i.host);
           for (const char* p = i.ssid; *p; p++) out(*p == '"' || *p == '\\' ? "\\%c" : "%c", *p);
           out("\"");
         } else {
-          out("Зараз: %s%s%s\nЗбережено: %s «%s»\n", name(i.mode), *i.address ? ", http://" : "", i.address, i.client ? "під'єднуватись до" : "точка доступу", i.ssid);
+          out("Зараз: %s%s%s\nЗбережено: %s «%s», адреса http://%s.local\n", name(i.mode), *i.address ? ", http://" : "", i.address, i.client ? "під'єднуватись до" : "точка доступу", i.ssid, i.host);
         }
         return endData();
       }

@@ -110,7 +110,8 @@ try:
         assert f.feed(-5, 10, "b")["event"] == "move_ok"
         assert f.auto(1)["state_a"] == "FEED" and f.send("status")["state_a"] == "EMPTY"
         f.send('wifi client "a \\"b" 12345678')
-        assert f.send("wifi")["ssid"] == 'a "b'
+        f.send("wifi name Feeder-2")
+        assert f.send("wifi")["ssid"] == 'a "b' and f.send("wifi")["host"] == "feeder-2"
     web.shutdown()
 finally:
     board.kill()

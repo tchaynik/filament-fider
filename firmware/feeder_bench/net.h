@@ -13,14 +13,17 @@
 
 const char* const STANDARD_SSID = "Podavach";
 const char* const STANDARD_PASS = WIFI_PASSWORD;
+const char* const STANDARD_HOST = "podavach";
 
 struct NetConfig {
   bool client = false;  // true: під'єднуватись до наявної мережі, false: власна точка доступу
   char ssid[33];
   char pass[64];
+  char host[33];  // ім'я в адресі: http://ІМ'Я.local
   NetConfig() {
     strcpy(ssid, STANDARD_SSID);
     strcpy(pass, STANDARD_PASS);
+    strcpy(host, STANDARD_HOST);
   }
 };
 
@@ -38,6 +41,20 @@ inline const char* setNet(NetConfig& n, bool client, const char* ssid, const cha
   n.client = client;
   strcpy(n.ssid, ssid);
   strcpy(n.pass, pass);
+  return nullptr;
+}
+
+// Приймає і «Ім'я», і «ім'я.local». Повертає причину відмови або nullptr.
+inline const char* setHost(NetConfig& n, const char* text) {
+  char h[sizeof n.host + 6];
+  size_t len = strlen(text);
+  const char* const WHY = "ім'я в адресі: від 1 до 32 латинських літер, цифр чи дефісів, дефіс не скраю";
+  if (len >= sizeof h) return WHY;
+  for (size_t i = 0; i <= len; i++) h[i] = text[i] >= 'A' && text[i] <= 'Z' ? text[i] + 32 : text[i];
+  if (len > 6 && !strcmp(h + len - 6, ".local")) h[len -= 6] = 0;
+  if (!len || len >= sizeof n.host || h[0] == '-' || h[len - 1] == '-') return WHY;
+  for (const char* p = h; *p; p++) if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '-')) return WHY;
+  strcpy(n.host, h);
   return nullptr;
 }
 

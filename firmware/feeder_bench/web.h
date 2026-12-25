@@ -1,6 +1,7 @@
 // Wi-Fi: сторінки налаштувань і команди через HTTP. Працює на окремому ядрі,
 // щоб повільний телефон не заважав подачі. Команди виконує головний цикл.
 #pragma once
+#include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <PBKDF2_HMACBuilder.h>
 #include <SHA2Builder.h>
@@ -28,7 +29,7 @@ struct Live {
 };
 
 namespace web {
-const char* const HOST = "podavach";  // http://podavach.local у наявній мережі
+DNSServer dns;  // у власній мережі: для телефонів, що не вміють mDNS
 
 SemaphoreHandle_t lock;  // захищає все до порожнього рядка
 Config config;
@@ -426,6 +427,9 @@ void wifiPage() {
   h += ">Подавач заходить у вашу домашню мережу</label></fieldset><label class=field>Назва мережі<small>Лише 2,4 ГГц.</small><input name=ssid maxlength=32 autocapitalize=none required value=\"";
   h += escape(n.ssid);
   h += "\"></label><label class=field>Пароль мережі<small>Порожньо: лишиться попередній.</small><input name=pass type=password maxlength=63 autocomplete=new-password></label>"
+       "<label class=field>Адреса подавача<small>Латинські літери, цифри й дефіс. Без .local.</small><input name=host maxlength=38 autocapitalize=none spellcheck=false required value=\"";
+  h += n.host;
+  h += String("\"></label><p class=soft>Зараз сторінка відкривається за адресою <b>http://") + n.host + ".local</b> і у власній мережі, і в домашній.</p>"
        "<button class=main>Зберегти</button></form>"
        "<h2>Якщо зв'язок зникне</h2><p>Коли подавач не може зайти у вашу мережу, він сам створює стандартну: <b>Podavach</b>. Її можна викликати й кнопкою BOOT: тримайте від 10 до 19 секунд.</p>";
   send(200, h, u.role, "/settings");
@@ -444,12 +448,14 @@ void wifiSave() {
     pass = n.pass;
   }
   if (!error) error = setNet(n, client, ssid.c_str(), pass.c_str());
+  if (!error && server.hasArg("host")) error = setHost(n, server.arg("host").c_str());
   if (error) return refuse(400, "Не збережено", String("Причина: ") + error + ".", "/wifi");
-  send(200, client ? "<h1>Під'єднуюсь до вашої мережі</h1><p>Перейдіть телефоном у ту саму мережу й відкрийте <a href=http://podavach.local>podavach.local</a>. Якщо за хвилину не відкрилось, шукайте мережу Podavach.</p>"
+  String link = String("<a href=http://") + n.host + ".local>http://" + n.host + ".local</a>";
+  send(200, client ? String("<h1>Під'єднуюсь до вашої мережі</h1><p>Перейдіть телефоном у ту саму мережу й відкрийте ") + link + ". Якщо за хвилину не відкрилось, шукайте мережу Podavach.</p>"
                      "<p>Налаштовуєте Telegram? Увійдіть там ще раз і відкрийте Налаштування, Сповіщення в Telegram.</p>"
-                   : "<h1>Мережу змінено</h1><p>Під'єднайтеся до мережі з новою назвою й відкрийте <a href=http://192.168.4.1>192.168.4.1</a>.</p>");
-  char text[80];
-  snprintf(text, sizeof text, "Wi-Fi: %s %s", client ? "домашня мережа" : "власна мережа", n.ssid);
+                   : String("<h1>Збережено</h1><p>Під'єднайтеся до мережі <b>") + escape(n.ssid) + "</b> знову й відкрийте " + link + ". Не відкривається? Спробуйте <a href=http://192.168.4.1>192.168.4.1</a>.</p>");
+  char text[140];
+  snprintf(text, sizeof text, "Wi-Fi: %s %s, адреса %s.local", client ? "домашня мережа" : "власна мережа", n.ssid, n.host);
   journal::add(Via::Web, u.name, text);
   Guard g;
   net = n;
@@ -478,7 +484,7 @@ void telegramPage() {
   h += s.now == 5 ? TG_READY : TG_INTRO;
   if (s.now == 5) h += error;
   h += "<ol class=wizard>" + open(1, "Домашня мережа Wi-Fi", "Подавач у мережі " + escape(n.ssid) + ", інтернет для Telegram є звідки взяти.");
-  if (s.now == 1) h += TG_WIFI;
+  if (s.now == 1) { String t = TG_WIFI; t.replace("podavach", n.host); h += t; }
   h += "</li>" + open(2, "Свій бот", String("Бот @") + s.i.name + " відповідає.");
   if (s.now == 2) {
     if (s.i.bot == tg::Bot::Checking) h += error.length() ? error : String("<p class=note>Перевіряю токен...</p>");
@@ -615,6 +621,7 @@ void runLine() {
 void radio(const NetConfig& n) {
   server.stop();
   MDNS.end();
+  dns.stop();
   WiFi.disconnect(true);
   WiFi.softAPdisconnect(true);
   WiFi.persistent(false);  // паролі зберігає лише config головного циклу
@@ -622,7 +629,7 @@ void radio(const NetConfig& n) {
     case Wifi::Off: WiFi.mode(WIFI_OFF); return;
     case Wifi::Connecting:
       WiFi.mode(WIFI_STA);
-      WiFi.setHostname(HOST);
+      WiFi.setHostname(n.host);
       WiFi.begin(n.ssid, n.pass[0] ? n.pass : nullptr);
       break;
     default: {
@@ -664,7 +671,9 @@ void task(void*) {
     }
     if (plan.mode != last) {
       last = plan.mode;
-      if (last == Wifi::Client) MDNS.begin(HOST);
+      bool own = last == Wifi::Ap || last == Wifi::Standard;
+      if (own || last == Wifi::Client) MDNS.begin(n.host);
+      if (own) dns.start(53, String(n.host) + ".local", WiFi.softAPIP());
       IPAddress ip = last == Wifi::Client ? WiFi.localIP() : last == Wifi::Off || last == Wifi::Connecting ? IPAddress(0, 0, 0, 0) : WiFi.softAPIP();
       Guard g;
       mode = last;

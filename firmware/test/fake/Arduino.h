@@ -16,6 +16,7 @@ struct String {
   const char* c_str() const { return s.c_str(); }
   int indexOf(const char* x) const { auto i = s.find(x); return i == std::string::npos ? -1 : int(i); }
   String substring(size_t a, size_t b) const { return a >= s.size() ? String("") : String(s.substr(a, b - a)); }
+  void replace(const char* a, const char* b) { for (size_t i = 0, n = strlen(a); (i = s.find(a, i)) != std::string::npos; i += strlen(b)) s.replace(i, n, b); }
   void trim() { while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back(); }
   String& operator+=(const String& o) { s += o.s; return *this; }
   String& operator+=(char c) { s += c; return *this; }

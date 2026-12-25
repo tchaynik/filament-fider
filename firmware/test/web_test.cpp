@@ -20,7 +20,7 @@ struct Board {
   bool calibrate(char) { return true; }
   bool driver(int) { return true; }
   void wifi(const cli::Request&) {}
-  WifiInfo wifiInfo() { return {Wifi::Ap, "x", "", false}; }
+  WifiInfo wifiInfo() { return {Wifi::Ap, "x", "", false, "podavach"}; }
   void journal(const char* who, const char* what, const char* why) { journal::add(web::lineVia, who, what, why); }
   tg::Info tgInfo() { return tg::state(); }
   const char* telegram(const cli::Request& r) { return tg::run(r.what, r.pass, r.user); }
@@ -228,6 +228,13 @@ int main() {
       if (dual.motorOn(0)) mainLoop();
     }
   }
+  // ім'я в адресі: порожній пароль лишає мережу, погане ім'я нічого не змінює
+  assert(login("admin", "admin"));
+  Args same = {{"mode", "ap"}, {"ssid", web::net.ssid}, {"pass", ""}, {"host", "Feeder-2.local"}};
+  assert(post("/wifi", same) == 200 && !strcmp(web::net.host, "feeder-2") && web::server.body.find("http://feeder-2.local") != std::string::npos);
+  same["host"] = "a b";
+  assert(post("/wifi", same) == 400 && !strcmp(web::net.host, "feeder-2"));
+  assert(req(HTTP_GET, "/wifi") == 200 && web::server.body.find("feeder-2") != std::string::npos);
   // чужа сторінка
   assert(req(HTTP_POST, "/cli", {{"plain", "stop"}}, "http://evil.example") == 403);
 

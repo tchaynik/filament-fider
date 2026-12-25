@@ -106,6 +106,9 @@ int main(){
     for(auto&g:FIELDS){char b[32]; snprintf(b,32,"get %s",g.key); assert(p(b).field==&g); snprintf(b,32,"set %s 1",g.key); assert(p(b).op==Op::Set);}
     cli::Line l; int done=0; for(int i=0;i<200;i++) done+=l.put('x'); assert(!done && l.put('\n') && l.over); for(char c:{'s','x','\b'}) assert(!l.put(c)); assert(l.put('\r') && !l.over && p(l.text).op==Op::Stop && !l.put('\n')); }
   // Wi-Fi: розбір, межі, резервна мережа, кнопка
+  { NetConfig n; assert(!strcmp(n.host,"podavach") && !setHost(n,"Feeder-2.local") && !strcmp(n.host,"feeder-2") && !setHost(n,"x"));
+    for(auto s:{"",".local","-a","a-","a b","a.b","подавач","a\"b","abcdefghijabcdefghijabcdefghijabc"}) assert(setHost(n,s) && !strcmp(n.host,"x"));
+    auto r=cli::parse("wifi name Feeder.local"); assert(r.what=='n' && !strcmp(r.ssid,"feeder") && cli::parse("wifi name a_b").op==cli::Op::Bad && cli::parse("wifi name").op==cli::Op::Bad); }
   { auto p=[](const char*s){return cli::parse(s);}; auto r=p("wifi client \"Моя \\\"мережа\\\"\" 12345678"); assert(r.what=='c' && !strcmp(r.ssid,"Моя \"мережа\"") && !strcmp(r.pass,"12345678"));
     assert(p("wifi client Open").what=='c' && p("wifi").what=='i' && p("wifi on").what==1 && p("wifi off").what==0);
     for(auto s:{"wifi ap X","wifi ap X 1234567","wifi client \"\" 12345678","wifi client \"X","wifi client \"X\"y","wifi nope"}) assert(p(s).op==cli::Op::Bad);

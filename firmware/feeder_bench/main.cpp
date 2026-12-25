@@ -95,8 +95,9 @@ void applyDrivers() {
 
 void load() {
   for (const Field& f : FIELDS) f.at(config) = store.getFloat(f.key, f.at(config));
-  char ssid[33], pass[64];
+  char ssid[33], pass[64], host[33];
   if (store.getString("wssid", ssid, sizeof ssid) && store.getString("wpass", pass, sizeof pass)) setNet(net, store.getBool("wclient"), ssid, pass);
+  if (store.getString("whost", host, sizeof host)) setHost(net, host);
 }
 
 void saveAll() {
@@ -140,6 +141,7 @@ void saveNet() {
   store.putBool("wclient", net.client);
   store.putString("wssid", net.ssid);
   store.putString("wpass", net.pass);
+  store.putString("whost", net.host);
   netUnsaved = false;
 }
 
@@ -174,7 +176,7 @@ struct Hardware {
   bool calibrate(char c) { return ::calibrate(c); }
   bool driver(int i) { return applyDriver(i); }
   void note(Via via, const char* who, const char* what, const char* why) { journal::add(via, who, what, why); }
-  WifiInfo wifiInfo() { return {wifiMode, net.ssid, wifiAddress, net.client}; }
+  WifiInfo wifiInfo() { return {wifiMode, net.ssid, wifiAddress, net.client, net.host}; }
   Users users() { web::Guard g; return web::users; }
   const char* editUser(const cli::Request& r, const char* me) {
     Secret s;
@@ -194,6 +196,7 @@ struct Hardware {
   void wifi(const cli::Request& r) {
     if (r.what < 2) { web::wanted = r.what; return; }
     if (r.what == 'r') net = NetConfig();
+    else if (r.what == 'n') setHost(net, r.ssid);
     else setNet(net, r.what == 'c', r.ssid, r.pass);
     if (net.client) web::wanted = true;
     netUnsaved = netToWeb = true;

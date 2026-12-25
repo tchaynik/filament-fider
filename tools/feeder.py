@@ -350,7 +350,7 @@ def main():
     q.add_argument("--ms", type=int, default=100)
     q.add_argument("--out", type=Path)
     q = sub.add_parser("wifi", help="без параметрів: стан")
-    q.add_argument("mode", nargs="?", choices=("ap", "client", "on", "off", "reset"))
+    q.add_argument("mode", nargs="?", choices=("ap", "client", "name", "on", "off", "reset"))
     q.add_argument("ssid", nargs="?")
     sub.add_parser("login", help="вхід через Wi-Fi, лише з --host")
     q = sub.add_parser("user", help="без параметрів: перелік")
@@ -387,6 +387,10 @@ def main():
                 raise FeederError(f"потрібна назва мережі: wifi {a.mode} НАЗВА")
             words = [a.ssid, getpass.getpass("Пароль мережі: ")]
             a.text += "".join(" " + quoted(w) for w in words)
+        elif a.mode == "name":
+            if not a.ssid:
+                raise FeederError("потрібне ім'я в адресі: wifi name podavach")
+            a.text += " " + quoted(a.ssid)
 
     if a.cmd == "user":
         words = ["user", a.action or "", a.name]

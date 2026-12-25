@@ -12,7 +12,7 @@ enum class Op : uint8_t { None, Bad, Help, Status, Watch, Plot, Feed, Auto, Stop
 struct Request {
   Op op = Op::None;
   float a = 0, b = 0;           // feed: мм і мм/с; watch, plot: період, мс (0 = вимкнути)
-  char what = 0;                // cal: n, 0, 1; json: 0 або 1; wifi: 0, 1, i(стан), a(точка), c(клієнт), r(стандартні);
+  char what = 0;                // cal: n, 0, 1; json: 0 або 1; wifi: 0, 1, i(стан), a(точка), c(клієнт), n(ім'я в адресі), r(стандартні);
                                 // tg: i(стан), t(токен), l(під'єднати чат), p(пробне), 0(вимкнути);
                                 // user: i(перелік), a(додати), p(пароль), l(роль), d(видалити), 1 і 0(увімкнути, вимкнути), n(нове ім'я)
   uint8_t reg = 0;
@@ -69,7 +69,8 @@ const char HELP[] =
     "  wifi on|off        увімкнути або вимкнути\n"
     "  wifi ap НАЗВА ПАРОЛЬ        власна точка доступу\n"
     "  wifi client НАЗВА [ПАРОЛЬ]  під'єднатися до наявної мережі\n"
-    "  wifi reset         стандартні назва й пароль\n"
+    "  wifi name ІМ'Я              адреса http://ІМ'Я.local\n"
+    "  wifi reset         стандартні назва, пароль та ім'я в адресі\n"
     "Сповіщення в Telegram\n"
     "  tg                 стан\n"
     "  tg token ТОКЕН     бот від @BotFather, далі tg link\n"
@@ -110,6 +111,7 @@ inline bool actionText(const Request& r, char* t, size_t n) {
       if (r.what == 'i') return false;
       if (r.what < 2) snprintf(t, n, "%s Wi-Fi", r.what ? "Увімкнути" : "Вимкнути");
       else if (r.what == 'r') snprintf(t, n, "Повернути стандартну мережу Wi-Fi");
+      else if (r.what == 'n') snprintf(t, n, "Адреса подавача: %s.local", r.ssid);
       else snprintf(t, n, "Wi-Fi: %s %s", r.what == 'c' ? "домашня мережа" : "власна мережа", r.ssid);
       return true;
     case Op::User: if (r.what == 'i') return false; userText(t, n, r.what, r.user, r.role, r.name); return true;
@@ -233,7 +235,11 @@ inline Request parseOne(const char* line) {
       r.what = w[1][0] | 32;
       why = setNet(t, r.what == 'c', w[2], w[3]);
       if (!why) { strcpy(r.ssid, w[2]); strcpy(r.pass, w[3]); }
-    } else return bad("wifi [on|off|ap|client|reset], докладно: help");
+    } else if (n == 3 && same(w[1], "name")) {
+      r.what = 'n';
+      why = setHost(t, w[2]);
+      if (!why) strcpy(r.ssid, t.host);
+    } else return bad("wifi [on|off|ap|client|name|reset], докладно: help");
     return why ? bad(why) : r;
   }
   if (is("tg")) {

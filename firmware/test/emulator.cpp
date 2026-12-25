@@ -33,6 +33,7 @@ struct Emulator {
   void wifi(const cli::Request& r) {
     if (r.what < 2) mode = r.what ? Wifi::Ap : Wifi::Off;
     else if (r.what == 'r') net = NetConfig();
+    else if (r.what == 'n') setHost(net, r.ssid);
     else setNet(net, r.what == 'c', r.ssid, r.pass);
   }
   void journal(const char*, const char*, const char*) {}
@@ -41,7 +42,7 @@ struct Emulator {
   const char* telegram(const cli::Request& r) { return r.what == 't' ? badToken(r.pass) : nullptr; }
   Users users() { return people; }
   const char* editUser(const cli::Request& r, const char* me) { return ::editUser(people, r.what, r.user, r.role, Secret(), r.name, me); }
-  WifiInfo wifiInfo() { return {mode, net.ssid, "", net.client}; }
+  WifiInfo wifiInfo() { return {mode, net.ssid, "", net.client, net.host}; }
 };
 
 int main() {
