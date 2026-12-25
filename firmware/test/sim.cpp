@@ -106,6 +106,8 @@ int main(){
     for(auto&g:FIELDS){char b[32]; snprintf(b,32,"get %s",g.key); assert(p(b).field==&g); snprintf(b,32,"set %s 1",g.key); assert(p(b).op==Op::Set);}
     cli::Line l; int done=0; for(int i=0;i<200;i++) done+=l.put('x'); assert(!done && l.put('\n') && l.over); for(char c:{'s','x','\b'}) assert(!l.put(c)); assert(l.put('\r') && !l.over && p(l.text).op==Op::Stop && !l.put('\n')); }
   // Wi-Fi: розбір, межі, резервна мережа, кнопка
+  { NetConfig n; char t[160]; auto text = [&](Wifi m, bool lost) { wifiText(t, sizeof t, m, n, "1.2.3.4", lost); return t; };
+    assert(strstr(text(Wifi::Client, false), "адреса 1.2.3.4") && strstr(text(Wifi::Standard, true), "Немає зв'язку") && !strstr(text(Wifi::Standard, false), "Немає") && strstr(text(Wifi::Ap, false), "«Podavach»")); }
   { NetConfig n; assert(!strcmp(n.host,"podavach") && !setHost(n,"Feeder-2.local") && !strcmp(n.host,"feeder-2") && !setHost(n,"x"));
     for(auto s:{"",".local","-a","a-","a b","a.b","подавач","a\"b","abcdefghijabcdefghijabcdefghijabc"}) assert(setHost(n,s) && !strcmp(n.host,"x"));
     auto r=cli::parse("wifi name Feeder.local"); assert(r.what=='n' && !strcmp(r.ssid,"feeder") && cli::parse("wifi name a_b").op==cli::Op::Bad && cli::parse("wifi name").op==cli::Op::Bad); }

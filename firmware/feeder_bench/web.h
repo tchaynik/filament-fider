@@ -4,6 +4,7 @@
 #include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <Update.h>
+#include <esp_sntp.h>
 #include <PBKDF2_HMACBuilder.h>
 #include <SHA2Builder.h>
 #include <WebServer.h>
@@ -775,7 +776,7 @@ void telegramMe() {
 void logPage() {
   User u;
   if (!allowed(Role::Admin, &u)) return;
-  String h = "<h1>Журнал дій</h1><p class=soft>Останні 40 записів, найновіші зверху. Після вимкнення живлення журнал починається знову.</p><ul class=log>";
+  String h = "<h1>Журнал дій</h1><p class=soft>Останні записи, найновіші зверху. Оновлюється сам. Після вимкнення живлення чи перезапуску журнал починається знову.</p><p id=told class='note bad' role=status hidden></p><ul class=log>";
   long now = time(nullptr);
   journal::Entry e;
   for (int k = 0; journal::get(k, e); k++) {
@@ -875,7 +876,12 @@ void radio(const NetConfig& n) {
   server.begin();
 }
 
+// Годинник потрібен лише журналу. Плата звіряє його щогодини, записуємо перший раз після ввімкнення.
+volatile bool clockSet = false;
+void onClock(struct timeval*) { clockSet = true; }
+
 void task(void*) {
+  bool clockNoted = false, clockAsked = false;
   uint32_t turn = 0;
   Wifi last = Wifi::Off;
   for (;;) {
@@ -912,7 +918,16 @@ void task(void*) {
       Guard g;
       mode = last;
       strlcpy(address, ip == IPAddress(0, 0, 0, 0) ? "" : ip.toString().c_str(), sizeof address);
+      char text[160];
+      wifiText(text, sizeof text, last, n, address, n.client && !plan.forced);
+      if (last != Wifi::Connecting) journal::board(text, journal::Kind::Network);
+      if (last == Wifi::Client && !clockAsked) {
+        clockAsked = true;
+        sntp_set_time_sync_notification_cb(onClock);
+        configTime(0, 0, "pool.ntp.org");
+      }
     }
+    if (clockSet && !clockNoted) { clockNoted = true; journal::board("Час оновлено з інтернету", journal::Kind::Network); }
     if (last != Wifi::Off) server.handleClient();
     vTaskDelay(pdMS_TO_TICKS(last != Wifi::Off ? 2 : 50));
   }

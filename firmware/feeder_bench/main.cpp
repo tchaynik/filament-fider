@@ -251,6 +251,8 @@ void watchDrivers() {
   if (dual.ready[i] != was) shell.event("driver", i, dual.ready[i] ? "відповідає" : "не відповідає, мотор вимкнено");
 }
 
+void noteStart(bool updated);
+
 void setup() {
   for (int i = 0; i < 2; i++) {
     gpio_set_level((gpio_num_t)PIN_EN[i], 1);  // мотор вимкнено ще до налаштування виводу
@@ -293,7 +295,9 @@ void setup() {
   web::firmware.trial = esp_ota_get_state_partition(here, &image) == ESP_OK && image == ESP_OTA_IMG_PENDING_VERIFY;
   web::firmware.rolled = esp_ota_get_last_invalid_partition();
   char resume[sizeof web::resume];
-  if (store.getString("resume", resume, sizeof resume)) {
+  bool updated = store.getString("resume", resume, sizeof resume);
+  noteStart(updated);
+  if (updated) {
     web::resumeSession(resume);
     if (!web::firmware.trial) store.remove("resume");  // інакше ключ ще знадобиться попередній версії
   }
@@ -311,6 +315,23 @@ void setup() {
   if (web::firmware.trial) enableLoopWDT();  // зависла нова версія перезапуститься й поступиться попередній
 }
 
+// Перший запис журналу: чому плата запустилась. updated: сама перезапустилась після запису нової прошивки.
+void noteStart(bool updated) {
+  const char* why = "причина невідома";
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: why = "подано живлення"; break;
+    case ESP_RST_SW: why = updated ? "перезапуск після оновлення" : "програмний перезапуск"; break;
+    case ESP_RST_PANIC: case ESP_RST_CPU_LOCKUP: why = "перезапуск через збій програми"; break;
+    case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: why = "перезапуск, бо програма зависла"; break;
+    case ESP_RST_BROWNOUT: case ESP_RST_PWR_GLITCH: why = "перезапуск, бо просіло живлення"; break;
+    case ESP_RST_USB: case ESP_RST_JTAG: why = "перезапуск через USB"; break;
+    default: break;
+  }
+  char text[160];
+  snprintf(text, sizeof text, "Плату ввімкнено: %s. Прошивка %s", why, FW_VERSION);
+  journal::board(text, journal::Kind::First);
+}
+
 // Пише в пам'ять, тож лише коли мотори стоять.
 void checkTrial() {
   static Trial trial;
@@ -322,6 +343,7 @@ void checkTrial() {
   store.remove("resume");
   { web::Guard g; web::firmware.trial = web::firmware.rolled = false; }
   shell.event("update", FW_VERSION);
+  journal::board("Нову прошивку перевірено, вона лишається");
 }
 
 void loop() {
@@ -415,7 +437,7 @@ void loop() {
 
   static Watcher watcher;
   static char alert[sizeof Note::text];
-  if (watcher.update(dt, dual, now.in.common, now.in.filament, alert)) tg::push(alert);
+  if (watcher.update(dt, dual, now.in.common, now.in.filament, alert)) { tg::push(alert); journal::board(alert); }
 
   // Обмін зі сторінкою. Швидкості діють одразу, струм, напрямок і режим після зупинки мотора.
   bool fresh = false, request = false;

@@ -177,6 +177,22 @@ void telegram() {
   for (int i = 0; i < 200; i++) journal::add(Via::Usb, "", i % 2 ? "<x>" : "y");
   journal::Entry e; int n = 0; while (journal::get(n, e)) n++;
   assert(n == journal::SIZE && page("&lt;x>", "/log"));
+  // події плати: увімкнення завжди внизу, мережа не витісняє людей, порядок за часом
+  journal::board("Плату ввімкнено", journal::Kind::First);
+  for (int i = 0; i < 100; i++) journal::board(i % 2 ? "Мережа є" : "Мережі немає", journal::Kind::Network);
+  journal::add(Via::Web, "boss", "Остання дія");
+  n = 0;
+  uint32_t order = ~0u;
+  int people = 0;
+  std::string bottom;
+  while (journal::get(n, e)) {
+    if (!n) assert(!strcmp(e.what, "Остання дія"));
+    bottom = e.what;
+    if (bottom != "Плату ввімкнено") { assert(e.order < order); order = e.order; }
+    people += e.via != Via::Board;
+    n++;
+  }
+  assert(n == journal::SIZE + journal::NET_SIZE + 1 && people == journal::SIZE && bottom == "Плату ввімкнено" && page("<b>плата</b>", "/log"));
   for (int i = 0; i < 12; i++) { tg::push("z"); spin(1, false); }
   assert(ok("tg link") && !ok("tg link ghost") && ok("tg off") && !tg::config.token[0] && page("BotFather"));
   int calls = net.calls; spin(30); assert(net.calls == calls);

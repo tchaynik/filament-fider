@@ -182,7 +182,11 @@ const char TG_BOT_B[] = R"HTML(</code><button type=button class=copy>Скопі�
 <form method=post action=/telegram><label class=field>Токен<input name=token autocomplete=off autocapitalize=none spellcheck=false maxlength=80 required></label><button class=main name=do value=token>Перевірити токен</button></form>
 <p class=soft>Токен це ключ до бота, нікому його не показуйте. Він зберігається лише в пам'яті подавача.</p>)HTML";
 const char TG_PEOPLE[] = R"HTML(<h2>Хто під'єднаний</h2><p>Кожен під'єднується сам: входить сюди під своїм ім'ям, відкриває Профіль і бере там код. Права в Telegram такі самі, як на сторінці: перегляд може лише /status, оператор і вище ще /pause та /resume. Інші люди в групі з ботом нічого не можуть.</p>)HTML";
-const char LOG_SCRIPT[] = "<script>document.querySelectorAll('[data-t]').forEach(x=>x.textContent=new Date(x.dataset.t*1000).toLocaleString('uk',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}))</script>";
+const char LOG_SCRIPT[] = R"HTML(<script>const list=document.querySelector('.log'),told=document.getElementById('told');let busy=0
+const times=()=>list.querySelectorAll('[data-t]').forEach(x=>x.textContent=new Date(x.dataset.t*1000).toLocaleString('uk',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}))
+function fresh(){if(busy||document.hidden)return;busy=1;fetch('/log',{signal:AbortSignal.timeout(4000)}).then(r=>r.text()).then(t=>{const n=new DOMParser().parseFromString(t,'text/html').querySelector('.log')
+if(!n)return location='/login';told.hidden=true;list.innerHTML=n.innerHTML;times()}).catch(()=>{told.hidden=false;told.textContent="Немає зв'язку з подавачем, записи можуть бути застарілі"}).finally(()=>busy=0)}
+times();setInterval(fresh,3000);document.addEventListener('visibilitychange',fresh)</script>)HTML";
 const char TG_SCRIPT[] = R"HTML(';
 document.querySelectorAll('.copy').forEach(b=>b.onclick=()=>{const t=document.createElement('textarea');t.value=b.previousElementSibling.textContent;document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();b.focus();b.textContent=ok?'Скопійовано':'Виділіть і скопіюйте'})
 setInterval(()=>{const t=document.querySelector('[name=token]');if(document.hidden||t&&t.value)return;fetch('/telegram/state').then(r=>r.ok?r.text():mark).then(x=>{if(x!=mark)location.reload()}).catch(()=>{})},1500)

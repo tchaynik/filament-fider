@@ -340,10 +340,8 @@ class Worker {
 Worker worker;
 
 void task(void*) {
-  bool clock = false;
   for (;;) {
     bool online = WiFi.status() == WL_CONNECTED;
-    if (online && !clock) { clock = true; configTime(0, 0, "pool.ntp.org"); }  // час лише для журналу
     worker.step(online);
     vTaskDelay(pdMS_TO_TICKS(200));
   }

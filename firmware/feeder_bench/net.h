@@ -1,6 +1,7 @@
 // Налаштування Wi-Fi і вибір режиму. Без Arduino, щоб перевірити на ПК. Радіо вмикає web.h.
 #pragma once
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 // Свій стандартний пароль тримайте в secrets.h (зразок: secrets.example.h), цей файл не потрапляє в git.
@@ -63,6 +64,16 @@ enum class Wifi : uint8_t { Off, Ap, Connecting, Client, Standard };
 inline const char* name(Wifi w) {
   static const char* const T[] = {"off", "ap", "connecting", "client", "standard"};
   return T[(int)w];
+}
+
+// Рядок для журналу. lost: власну мережу піднято, бо збережена недоступна.
+inline void wifiText(char* t, size_t n, Wifi mode, const NetConfig& c, const char* address, bool lost) {
+  if (mode == Wifi::Client) snprintf(t, n, "Під'єднано до Wi-Fi «%s», адреса %s", c.ssid, address);
+  else if (mode == Wifi::Connecting) snprintf(t, n, "Під'єднуюсь до Wi-Fi «%s»", c.ssid);
+  else if (mode == Wifi::Ap) snprintf(t, n, "Увімкнено власну мережу «%s»", c.ssid);
+  else if (mode == Wifi::Off) snprintf(t, n, "Wi-Fi вимкнено");
+  else if (lost) snprintf(t, n, "Немає зв'язку з Wi-Fi «%s», увімкнено мережу %s", c.ssid, STANDARD_SSID);
+  else snprintf(t, n, "Увімкнено стандартну мережу %s", STANDARD_SSID);
 }
 
 // Коли яка мережа. Standard: точка доступу зі стандартними назвою й паролем.
