@@ -8,7 +8,7 @@ part "Наплив для плати ESP32" {
   // Центр деталі це центр плати, роз'єм дивиться в бік -y
   param board_w: length = 18.1 mm in 17..19 mm "Ширина плати"
   param board_l: length = 23.5 mm in 22..24.5 mm "Довжина плати"
-  param button_h: length = 1.1 mm in 0.8..3 mm "Висота кнопок над текстолітом"
+  param button_h: length = 1.62 mm in 0.8..3 mm "Висота кнопок над текстолітом"
   sketch body_plan on xy(68 mm) { b = rect(board_w + 4.5 mm, board_l + 9.65 mm, center: [0, -2.575 mm], corner: 2 mm) }
   body = extrude(body_plan, 8.5 mm)
   soft_top = chamfer(edges(body.top, body.sides), 0.5 mm)
@@ -17,7 +17,7 @@ part "Наплив для плати ESP32" {
   sketch cavity_plan on xy(75.1 mm) { c = rect(board_w + 0.5 mm, board_l + 0.5 mm) }
   cavity = cut(cavity_plan, depth: 8 mm)
   // Виріз під Type-C, знизу його закриває ребро на кришці
-  sketch usb_plan on xy(73.6 mm) { u = rect(9.6 mm, 4 mm, center: [0, -board_l / 2 - 1 mm]) }
+  sketch usb_plan on xy(73.7 mm) { u = rect(9.6 mm, 4 mm, center: [0, -board_l / 2 - 1 mm]) }
   usb_notch = cut(usb_plan, depth: 7 mm)
   // Ніша під пластиковий корпус штекера, щоб він заходив до кінця
   sketch niche_plan on xy(75.3 mm) { n = rect(13.6 mm, 8 mm, center: [0, -board_l / 2 - 5.45 mm]) }
@@ -28,9 +28,9 @@ part "Наплив для плати ESP32" {
   }
   posts = extrude(post_plan, 5.1 mm, down: true)
   // Трубка навколо світлодіода, щоб світилася лише крапка
-  sketch tube_plan on xy(75.1 mm) { t = circle(d: 6.6 mm, center: [-5.7 mm, 5.9 mm]) - circle(d: 5 mm, center: [-5.7 mm, 5.9 mm]) }
+  sketch tube_plan on xy(75.1 mm) { t = circle(d: 7 mm, center: [-5.9 mm, 6.25 mm]) - circle(d: 5 mm, center: [-5.9 mm, 6.25 mm]) }
   tube = extrude(tube_plan, 3.9 mm, down: true)
-  sketch window_plan on xy(75.9 mm) { w = circle(d: 5 mm, center: [-5.7 mm, 5.9 mm]) }
+  sketch window_plan on xy(75.9 mm) { w = circle(d: 5 mm, center: [-5.9 mm, 6.25 mm]) }
   window = cut(window_plan, depth: 0.8 mm)
   // Язички кнопок, RST трохи втоплено
   sketch boot_under on xy(75.6 mm) { t = rect(5 mm, 9.6 mm, center: [4.5 mm, -6 mm]) }
@@ -43,14 +43,15 @@ part "Наплив для плати ESP32" {
     s = rect(0.6 mm, 10.4 mm, center: [1.7 mm, -6 mm]) + rect(0.6 mm, 10.4 mm, center: [7.3 mm, -6 mm]) + rect(6.2 mm, 0.6 mm, center: [4.5 mm, -1.1 mm]) + rect(0.6 mm, 10.4 mm, center: [-1.7 mm, -6 mm]) + rect(0.6 mm, 10.4 mm, center: [-7.3 mm, -6 mm]) + rect(6.2 mm, 0.6 mm, center: [-4.5 mm, -1.1 mm])
   }
   slots = cut(slot_plan, depth: 1.4 mm)
+  // Між штифтом і кнопкою лишається 0,5 мм, щоб вона не була натиснута постійно
   sketch boot_pin_plan on xy(75.6 mm) { n = circle(d: 3 mm, center: [4.5 mm, -3.5 mm]) }
-  boot_pin = extrude(boot_pin_plan, 5.3 mm - button_h, down: true)
+  boot_pin = extrude(boot_pin_plan, 5.1 mm - button_h, down: true)
   sketch rst_pin_plan on xy(75.2 mm) { n = circle(d: 3 mm, center: [-4.5 mm, -3.5 mm]) }
-  rst_pin = extrude(rst_pin_plan, 4.9 mm - button_h, down: true)
+  rst_pin = extrude(rst_pin_plan, 4.7 mm - button_h, down: true)
   sketch marks on body.top { t = text("BOOT", height: 2.4 mm, font: bold, at: [4.7 mm, 0 mm], align: center) + text("RST", height: 2.4 mm, font: bold, at: [-4.5 mm, 0 mm], align: center) }
   letters = cut(marks, depth: 0.4 mm)
   // Обідок навколо світлодіода
-  sketch ring_plan on body.top { r = circle(d: 6.8 mm, center: [-5.7 mm, 5.9 mm]) - circle(d: 5.6 mm, center: [-5.7 mm, 5.9 mm]) }
+  sketch ring_plan on body.top { r = circle(d: 6.8 mm, center: [-5.9 mm, 6.25 mm]) - circle(d: 5.6 mm, center: [-5.9 mm, 6.25 mm]) }
   ring = cut(ring_plan, depth: 0.3 mm)
   screws = hole(ears.top, at: [[14.8 mm, 0], [-14.8 mm, 0]], d: 3.4 mm)
   frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
