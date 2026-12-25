@@ -3,6 +3,7 @@
 #pragma once
 #include <DNSServer.h>
 #include <ESPmDNS.h>
+#include <Update.h>
 #include <PBKDF2_HMACBuilder.h>
 #include <SHA2Builder.h>
 #include <WebServer.h>
@@ -47,6 +48,11 @@ Via lineVia = Via::Web;
 String answer;
 Wifi mode = Wifi::Off;
 char address[16] = "";
+// Оновлення: сторінка просить (Ask), головний цикл завмирає (Go), а після запису перезапускає плату (Restart).
+enum class Upgrade : uint8_t { None, Ask, Go, Restart };
+volatile Upgrade upgrade = Upgrade::None;
+char resume[52] = "";  // «ключ ім'я» того, хто оновлює: після перезапуску вхід лишиться
+FirmwareInfo firmware;
 
 volatile bool wanted = false, hold = false, resetAdmin = false;
 
@@ -276,6 +282,136 @@ String invite(const tg::Info& i, const char* login, const char* back = "telegram
          "</b></p><p class=soft>Код діє 15 хвилин і лише раз. Нікому його не передавайте: він дає ваші права.</p><p class=note>Чекаю на вас у Telegram...</p>";
 }
 
+// Оновлення прошивки. Спершу адмін ще раз вводить пароль, після цього його вхід має 10 хвилин на завантаження файлу.
+const uint32_t UPGRADE_MS = 10 * 60000;
+char upgradeKey[33] = "";
+uint32_t upgradeFrom = 0;
+bool writing = false, written = false;
+String upgradeError;
+FirmwareCheck check;
+
+bool upgradeOpen() { return upgradeKey[0] && cookie() == upgradeKey && millis() - upgradeFrom < UPGRADE_MS; }
+
+void upgradePage() {
+  User u;
+  if (!allowed(Role::Admin, &u)) return;
+  FirmwareInfo f;
+  { Guard g; f = firmware; }
+  String h = String("<h1>Оновлення прошивки</h1><p>Зараз працює версія <b>") + f.version + "</b>.</p>";
+  if (f.trial) h += "<p class=note>Нова версія запустилась. Ще до пів хвилини плата перевіряє її, не вимикайте живлення.</p><script>setTimeout(()=>location='/update',5000)</script>";
+  else if (server.hasArg("ok") && !f.rolled) h += "<p class=note>Оновлено</p>";
+  else if (f.rolled) h += "<p class='note bad'>Остання нова версія не запустилась, тож плата повернулась до попередньої.</p>";
+  if (!f.trial && upgradeOpen()) h += UPGRADE_FORM;
+  else if (!f.trial) h += "<form method=post action=/update/allow><label class=field>Ваш пароль<small>Ще раз, бо прошивка керує моторами. Після цього буде 10 хвилин, щоб вибрати файл.</small>"
+                          "<input name=pass type=password autocomplete=current-password required></label><button class=main>Далі</button></form>";
+  send(200, h, u.role, "/settings");
+}
+
+void upgradeState() {
+  if (!allowed(Role::Admin)) return;
+  FirmwareInfo f;
+  { Guard g; f = firmware; }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "text/plain", f.trial ? "trial" : f.rolled ? "rolled" : "ok");
+}
+
+void upgradeAllow() {
+  User u;
+  if (!allowed(Role::Admin, &u)) return;
+  if (failures >= 5 && millis() - failedAt < 5000) return refuse(429, "Забагато спроб", "Зачекайте 5 секунд і спробуйте знову.", "/update");
+  if (!matches(server.arg("pass").c_str(), u.secret)) {
+    failures++;
+    failedAt = millis();
+    journal::add(Via::Web, u.name, "Оновлення прошивки", "неправильний пароль");
+    return refuse(403, "Не вдалося продовжити", "Неправильний пароль.", "/update");
+  }
+  failures = 0;
+  strlcpy(upgradeKey, cookie().c_str(), sizeof upgradeKey);
+  upgradeFrom = millis();
+  redirect("/update");
+}
+
+void upgradeStop(const char* why) {
+  if (writing) Update.abort();
+  writing = false;
+  upgradeError = why;
+  Guard g;
+  upgrade = Upgrade::None;
+}
+
+// Головний цикл дозволяє, лише коли подача на паузі й мотори стоять.
+bool upgradeAsk() {
+  { Guard g; upgrade = Upgrade::Ask; }
+  for (uint32_t from = millis(); millis() - from < 1500;) {
+    vTaskDelay(2);
+    Guard g;
+    if (upgrade == Upgrade::Go) return true;
+  }
+  Guard g;
+  if (upgrade == Upgrade::Go) return true;
+  upgrade = Upgrade::None;
+  return false;
+}
+
+// Частини файлу. Відповідь тут надсилати не можна, це зробить upgradeDone.
+void upgradeChunk() {
+  HTTPUpload& p = server.upload();
+  if (p.status == UPLOAD_FILE_START) {
+    upgradeStop("");
+    written = false;
+    check = FirmwareCheck();
+    lastSeen = millis();
+    String from = server.header("Origin");
+    if ((from.length() && from != "http://" + server.hostHeader()) || visitor().role != Role::Admin) return upgradeStop("немає доступу");
+    if (!upgradeOpen()) return upgradeStop("спершу введіть свій пароль");
+    if (firmware.trial) return upgradeStop("плата ще перевіряє попереднє оновлення, зачекайте пів хвилини");
+    if (!upgradeAsk()) return upgradeStop("подавач працює. Вимкніть автоматику й дочекайтесь, поки мотори стануть");
+    if (!Update.begin()) return upgradeStop("плата не дала місця для нової версії");
+    writing = true;
+  } else if (p.status == UPLOAD_FILE_WRITE) {
+    if (!writing) return;
+    check.add(p.buf, p.currentSize);
+    if (check.wrongStart()) return upgradeStop("це не прошивка подавача. Потрібен файл firmware.bin");
+    if (Update.write(p.buf, p.currentSize) != p.currentSize) return upgradeStop("файл завеликий або не записався");
+    lastSeen = millis();
+    vTaskDelay(1);  // інакше сторож вирішить, що ядро зависло
+  } else if (p.status == UPLOAD_FILE_END) {
+    if (!writing) return;
+    if (!check.good()) return upgradeStop("це не прошивка подавача. Потрібен файл firmware.bin");
+    if (!Update.end(true)) return upgradeStop("файл пошкоджений або неповний");
+    writing = false;
+    written = true;
+  } else upgradeStop("зв'язок обірвався");
+}
+
+void upgradeDone() {
+  User u;
+  bool ok = written;
+  String why = upgradeError.length() ? upgradeError : String("файл не отримано");
+  written = false;
+  upgradeError = "";
+  if (!allowed(Role::Admin, &u)) return;
+  if (!ok) {
+    journal::add(Via::Web, u.name, "Оновлення прошивки", why.c_str());
+    return refuse(400, "Прошивку не оновлено", String("Причина: ") + why + ". Працює попередня версія.", "/update");
+  }
+  send(200, "<h1>Нову версію записано</h1><p>Плата перезапускається. За хвилину відкрийте <a href=/update>сторінку оновлення</a>.</p>");
+  Guard g;
+  snprintf(resume, sizeof resume, "%s %s", upgradeKey, u.name);
+  upgradeKey[0] = 0;
+  upgrade = Upgrade::Restart;
+}
+
+// Після перезапуску лишає вхід тому, хто оновлював. Викликати до start().
+void resumeSession(const char* text) {
+  char key[33], name[17];
+  if (sscanf(text, "%32s %16s", key, name) != 2 || strlen(key) != 32) return;
+  if (User* u = users.find(name)) {
+    sessions.open(key, *u, millis());
+    journal::add(Via::Web, name, "Оновлення прошивки", firmware.trial ? nullptr : "нова версія не запустилась");
+  }
+}
+
 void passwordPage() {
   User u;
   if (!allowed(Role::Viewer, &u)) return;
@@ -398,7 +534,7 @@ void settings() {
   { Guard g; c = config; }
   String h = SCRIPT;
   h += "<h1>Налаштування</h1>" + saved("Збережено");
-  if (u.role >= Role::Admin) h += "<div class=row><a class=button href=/wifi>Мережа Wi-Fi</a><a class=button href=/telegram>Сповіщення в Telegram</a><a class=button href=/users>Користувачі</a><a class=button href=/log>Журнал дій</a></div>";
+  if (u.role >= Role::Admin) h += "<div class=row><a class=button href=/wifi>Мережа Wi-Fi</a><a class=button href=/telegram>Сповіщення в Telegram</a><a class=button href=/users>Користувачі</a><a class=button href=/log>Журнал дій</a><a class=button href=/update>Оновлення прошивки</a></div>";
   h += "<h2>Подача</h2><form method=post action=/save>";
   fields(h, EVERYDAY, c);
   h += "<details><summary>Технічні параметри<span>мотор, швидкості, сигнал принтеру</span></summary>";
@@ -745,6 +881,10 @@ void begin() {
   server.on("/telegram/me", HTTP_POST, telegramMe);
   server.on("/telegram/state", HTTP_GET, telegramState);
   server.on("/cli", HTTP_POST, runLine);
+  server.on("/update", HTTP_GET, upgradePage);
+  server.on("/update", HTTP_POST, upgradeDone, upgradeChunk);
+  server.on("/update/allow", HTTP_POST, upgradeAllow);
+  server.on("/update/state", HTTP_GET, upgradeState);
 }
 void start() { xTaskCreatePinnedToCore(task, "web", 10240, nullptr, 1, nullptr, 0); }
 }  // namespace web

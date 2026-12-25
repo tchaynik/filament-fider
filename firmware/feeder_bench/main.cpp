@@ -3,6 +3,7 @@
 // Плата, версії та налаштування збирання: platformio.ini у корені репозиторію.
 #include <Arduino.h>
 #include <Preferences.h>
+#include <esp_ota_ops.h>
 #include "buttons.h"
 #include "feeder.h"
 #include "https.h"
@@ -62,6 +63,9 @@ void ARDUINO_ISR_ATTR onTick() {
     }
   }
 }
+
+// Нову версію після оновлення підтверджує не ядро Arduino на старті, а наша перевірка в loop().
+extern "C" bool verifyRollbackLater() { return true; }
 
 bool still() { return motors[0].rate == 0 && motors[1].rate == 0; }
 
@@ -176,6 +180,7 @@ struct Hardware {
   bool calibrate(char c) { return ::calibrate(c); }
   bool driver(int i) { return applyDriver(i); }
   void note(Via via, const char* who, const char* what, const char* why) { journal::add(via, who, what, why); }
+  FirmwareInfo firmware() { return web::firmware; }
   WifiInfo wifiInfo() { return {wifiMode, net.ssid, wifiAddress, net.client, net.host}; }
   Users users() { web::Guard g; return web::users; }
   const char* editUser(const cli::Request& r, const char* me) {
@@ -278,7 +283,17 @@ void setup() {
   web::config = config;
   web::net = net;
   loadUsers();
-  web::wanted = net.client;  // власну точку доступу вмикає кнопка BOOT
+  esp_ota_img_states_t image;
+  const esp_partition_t* here = esp_ota_get_running_partition();
+  web::firmware.slot = here->label;
+  web::firmware.trial = esp_ota_get_state_partition(here, &image) == ESP_OK && image == ESP_OTA_IMG_PENDING_VERIFY;
+  web::firmware.rolled = esp_ota_get_last_invalid_partition();
+  char resume[sizeof web::resume];
+  if (store.getString("resume", resume, sizeof resume)) {
+    web::resumeSession(resume);
+    if (!web::firmware.trial) store.remove("resume");  // інакше ключ ще знадобиться попередній версії
+  }
+  web::wanted = net.client || web::firmware.trial;  // власну точку доступу вмикає кнопка BOOT
   tg::begin();  // до сторінки, вона питає його стан
   tg::request = httpsPost;
   loadTelegram();
@@ -289,6 +304,20 @@ void setup() {
   timer = timerBegin(1000000);
   timerAttachInterrupt(timer, &onTick);
   timerAlarm(timer, 1000000 / TICK_HZ, true, 0);
+  if (web::firmware.trial) enableLoopWDT();  // зависла нова версія перезапуститься й поступиться попередній
+}
+
+// Пише в пам'ять, тож лише коли мотори стоять.
+void checkTrial() {
+  static Trial trial;
+  Trial::Result r = trial.update(millis(), wifiMode == Wifi::Ap || wifiMode == Wifi::Client || wifiMode == Wifi::Standard);
+  if (r == Trial::Wait || !still()) return;
+  if (r == Trial::Reject) esp_ota_mark_app_invalid_rollback_and_reboot();
+  esp_ota_mark_app_valid_cancel_rollback();
+  disableLoopWDT();
+  store.remove("resume");
+  { web::Guard g; web::firmware.trial = web::firmware.rolled = false; }
+  shell.event("update", FW_VERSION);
 }
 
 void loop() {
@@ -302,6 +331,13 @@ void loop() {
   if (us - last < 2000) return;  // 500 разів за секунду
   float dt = (us - last) * 1e-6f;
   last = us;
+  if (web::upgrade == web::Upgrade::Go) return;  // мотори стоять, прошивка записується
+  if (web::upgrade == web::Upgrade::Restart) {
+    delay(1500);  // щоб сторінка встигла отримати відповідь
+    store.putString("resume", web::resume);
+    ESP.restart();
+  }
+  if (web::firmware.trial) checkTrial();
 
   float vr = volts(HALL_REAR), vf = volts(HALL_FRONT), pos = 0;
   bool raw;
@@ -390,6 +426,8 @@ void loop() {
     if (web::netChanged) { net = web::net; web::netChanged = false; netUnsaved = true; netToWeb = false; }
     else if (netToWeb) { web::net = net; web::reload = true; netToWeb = false; }
     wifiMode = web::mode;
+    if (web::upgrade == web::Upgrade::Ask && still() && !dual.motorOn(0) && !dual.motorOn(1) && !dual.automatic() && !dual.waiting() &&
+        !(newDriver || unsaved || netUnsaved || usersUnsaved || tgUnsaved)) web::upgrade = web::Upgrade::Go;
     strcpy(wifiAddress, web::address);
     if (web::job == web::Job::Waiting) { strcpy(line, web::line); httpShell.role = web::lineRole; strcpy(httpShell.who, web::lineUser); http.via = web::lineVia; web::job = web::Job::Running; request = true; }
     xSemaphoreGive(web::lock);

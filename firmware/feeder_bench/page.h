@@ -149,6 +149,17 @@ if(!matchMedia('(prefers-reduced-motion:reduce)').matches){let last=0;requestAni
  requestAnimationFrame(f)})}
 poll(show)</script>)HTML";
 
+const char UPGRADE_FORM[] = R"HTML(<p>Вимкніть автоматику: під час оновлення, близько хвилини, подавач не працює, а кнопки не діють. Після перезапуску ввімкніть її знову.</p>
+<form id=up method=post action=/update enctype=multipart/form-data><label class=field>Файл прошивки<small>firmware.bin, після збирання лежить у .pio/build/feeder. Віконце входу в мережу може не дати вибрати файл, тоді відкрийте сторінку у звичайному браузері.</small><input id=file name=file type=file accept=.bin required></label>
+<button class=main id=go>Оновити</button></form><p id=told role=status></p>
+<p class=soft>Не вимикайте живлення. Якщо зв'язок обірветься, лишиться попередня версія. Якщо нова не запуститься, плата сама повернеться до попередньої.</p>
+<script>const $=x=>document.getElementById(x),tell=t=>$('told').textContent=t
+function back(){let n=0;const t=setInterval(()=>{if(++n>90){clearInterval(t);return tell('Плата не відповідає. Перевірте, чи телефон або комп\'ютер у тій самій мережі, і відкрийте сторінку знову.')}
+fetch('/update/state',{signal:AbortSignal.timeout(1800)}).then(r=>r.status==401?'ok':r.text()).then(s=>{if(s=='trial')tell('Нова версія запустилась, плата її перевіряє...');else{clearInterval(t);location='/update?ok=1'}}).catch(()=>{})},2000)}
+$('up').onsubmit=e=>{e.preventDefault();$('go').disabled=true;const x=new XMLHttpRequest;x.open('POST','/update')
+x.upload.onprogress=p=>tell(p.loaded<p.total?'Завантажую: '+Math.round(p.loaded/p.total*100)+'%':'Перевіряю файл...')
+x.onload=()=>{if(x.status==200){tell('Записано, плата перезапускається...');setTimeout(back,5000)}else{$('go').disabled=false;const p=new DOMParser().parseFromString(x.responseText,'text/html').querySelector('main p');tell(p?p.textContent:'Не вдалося')}}
+x.onerror=()=>{$('go').disabled=false;tell('Зв\'язок обірвався. Працює попередня версія.')};x.send(new FormData($('up')))}</script>)HTML";
 const char CALIBRATION[] = R"HTML(<h2>Каретка</h2><p>Каретка показує подавачу, чи вистачає нитки. Навчіть його крайніх положень: один раз після складання.</p>
 <p>Зараз: <b id=pos>...</b></p><ol class=steps><li>Заберіть каретку з магнітом подалі від датчиків.<button onclick="c('cal zero','Запам\'ятав без магніта')">Каретку забрано</button>
 <li>Поставте каретку й відсуньте до котушок, до упору.<button onclick="c('cal rear','Запам\'ятав заднє положення')">Каретка біля котушок</button>

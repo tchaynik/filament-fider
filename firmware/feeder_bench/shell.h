@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include "cli.h"
 #include "dual.h"
+#include "ota.h"
 
 struct Snapshot {
   DualIn in;  // датчики, кнопки, каретка й лічильники подачі
@@ -178,7 +179,8 @@ class Shell {
         MoveEnd e = d_.ch[i].moveEnd;
         out(",\"move_%c\":\"%s\",\"move_ok_%c\":%d,\"button_%c\":%d,\"driver_trouble_%c\":\"%s\"", c, text(e), c, e == MoveEnd::Ok, c, s.in.button[i], c, trouble[i]);
       }
-      out(",\"wifi\":\"%s\"", name(s.wifi));
+      FirmwareInfo fw = b_.firmware();
+      out(",\"wifi\":\"%s\",\"fw\":\"%s\",\"slot\":\"%s\",\"trial\":%d,\"rolled\":%d", name(s.wifi), fw.version, fw.slot, fw.trial, fw.rolled);
     } else {
       out("Режим:      %s%s, нитка в трубці з каналу %s\n", d_.automatic() ? "автоматика" : "ручний",
           d_.forgotten() ? ", а принтер уже тягне нитку: auto on" : "", channel(d_.now.active));
@@ -195,6 +197,8 @@ class Shell {
       out("Вихід C:    %s, сигнал принтеру: %s\n", s.in.common ? "нитка є" : "нитки немає", d_.signal ? "нитки немає" : "нитка є");
       out("Каретка:    %.0f%%%s, датчики %.3f / %.3f В\n", s.in.pos * 100, s.in.posOk ? "" : s.hall ? " (магніта не видно)" : " (датчиків Холла немає)", s.hallRear, s.hallFront);
       out("Wi-Fi:      %s, працює %lu с\n", name(s.wifi), (unsigned long)(b_.ms() / 1000));
+      FirmwareInfo fw = b_.firmware();
+      out("Прошивка:   %s%s\n", fw.version, fw.trial ? ", перевіряється після оновлення" : fw.rolled ? ", остання нова не запустилась" : "");
     }
     endData();
   }

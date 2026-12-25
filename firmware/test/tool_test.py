@@ -64,6 +64,8 @@ try:
     link = feeder.Feeder(port, log=False)
 
     class Page(BaseHTTPRequestHandler):
+        allowed, asked, end = False, None, {"slot": "app1", "trial": 0, "fw": "new"}
+
         def do_POST(self):
             line = self.rfile.read(int(self.headers["Content-Length"]))
             if self.path == "/login":
@@ -74,6 +76,18 @@ try:
                     self.send_header("Location", "/")
                 self.end_headers()
                 return
+            if self.path.startswith("/update") and self.headers["Cookie"] == "sid=" + "a" * 32:
+                if self.path == "/update/allow":
+                    Page.allowed = line == b"pass=a%26+b"
+                    self.send_response(303 if Page.allowed else 403)
+                    self.send_header("Location", "/update")
+                    self.end_headers()
+                    return None if Page.allowed else self.wfile.write("<h1>Ні</h1><p>Неправильний пароль.</p>".encode())
+                good = Page.allowed and b"\r\n\r\nFIRMWARE\r\n--" in line
+                self.send_response(200 if good else 400)
+                self.end_headers()
+                Page.asked = 0 if good else None
+                return self.wfile.write(b"ok" if good else "<h1>Ні</h1><p>Причина: спершу введіть <b>пароль</b>.</p>".encode())
             if self.headers["Cookie"] != "sid=" + "a" * 32:
                 self.send_response(401)
                 self.end_headers()
@@ -83,6 +97,9 @@ try:
                 m = link._read()
                 if m and m["type"] == "reply":
                     break
+            if Page.asked is not None and "slot" in m.get("data", {}):  # після оновлення: перевірка, потім підсумок
+                Page.asked += 1
+                m["data"].update({"slot": "app1", "trial": 1} if Page.asked < 3 else Page.end)
             body = (feeder.json.dumps(m) + "\n").encode()
             self.send_response(200)
             self.end_headers()
@@ -112,6 +129,23 @@ try:
         f.send('wifi client "a \\"b" 12345678')
         f.send("wifi name Feeder-2")
         assert f.send("wifi")["ssid"] == 'a "b' and f.send("wifi")["host"] == "feeder-2"
+    image = Path("/tmp/firmware-test.bin")
+    image.write_bytes(b"FIRMWARE")
+
+    def fails(what, text):
+        try:
+            what()
+        except (feeder.FeederError, SystemExit) as e:
+            assert text in str(e), e
+        else:
+            raise AssertionError("мало не вийти: " + text)
+
+    fails(lambda: feeder.allow_update(host, "nope"), "Неправильний пароль")
+    fails(lambda: feeder.update(host, image), "спершу введіть пароль")
+    feeder.allow_update(host, "a& b")
+    assert feeder.update(host, image, wait=12)["fw"] == "new"
+    Page.asked, Page.end = None, {"slot": "", "rolled": 1}
+    fails(lambda: feeder.update(host, image, wait=12), "повернулась")
     web.shutdown()
 finally:
     board.kill()

@@ -1,6 +1,7 @@
 // Входи, ролі й права на справжніх обробниках web.h, без плати.
 #include <cassert>
 #include <cctype>
+#include <algorithm>
 #include <vector>
 #include "../feeder_bench/shell.h"
 #include "WebServer.h"
@@ -20,6 +21,7 @@ struct Board {
   bool calibrate(char) { return true; }
   bool driver(int) { return true; }
   void wifi(const cli::Request&) {}
+  FirmwareInfo firmware() { return web::firmware; }
   WifiInfo wifiInfo() { return {Wifi::Ap, "x", "", false, "podavach"}; }
   void journal(const char* who, const char* what, const char* why) { journal::add(web::lineVia, who, what, why); }
   tg::Info tgInfo() { return tg::state(); }
@@ -180,6 +182,82 @@ void telegram() {
   int calls = net.calls; spin(30); assert(net.calls == calls);
 }
 
+// Оновлення прошивки: лише адмін, лише після пароля, лише наш файл і лише коли мотори стоять.
+void upgrade() {
+  std::string good(5000, 'x');
+  good[0] = '\xE9'; good[12] = 9; good[13] = 0;
+  good.replace(32, 4, "\x32\x54\xCD\xAB");
+  good.replace(1430, 25, "@filament-fider:firmware");  // на межі двох частин
+  bool calm = true;
+  auto before = mainLoop;
+  mainLoop = [&] { if (web::upgrade == web::Upgrade::Ask && calm) web::upgrade = web::Upgrade::Go; };
+  auto put = [](const std::string& d, bool cut = false, const char* origin = "http://podavach.local") {
+    WebServer& s = web::server;
+    s.in = {{"Cookie", "sid=" + sid}, {"Origin", origin}};
+    s.how = HTTP_POST;
+    s.file.status = UPLOAD_FILE_START; s.chunk();
+    for (size_t i = 0; i < d.size(); i += sizeof s.file.buf) {
+      s.file.status = UPLOAD_FILE_WRITE;
+      s.file.currentSize = std::min(sizeof s.file.buf, d.size() - i);
+      memcpy(s.file.buf, d.data() + i, s.file.currentSize);
+      s.chunk();
+    }
+    s.file.status = cut ? UPLOAD_FILE_ABORTED : UPLOAD_FILE_END; s.chunk();
+    return cut ? 0 : req(HTTP_POST, "/update", {}, origin);
+  };
+  auto says = [](const char* t) { return web::server.body.find(t) != std::string::npos; };
+  auto idle = [] { return web::upgrade == web::Upgrade::None && !Update.open && !Update.done; };
+  sid = "";
+  assert(req(HTTP_GET, "/update") == 303 && put(good) == 401 && idle());
+  assert(login("admin", "admin") && act("add", "exp", {{"pass", "1111"}, {"role", "expert"}}));
+  assert(login("exp", "1111") && req(HTTP_GET, "/update") == 403 && post("/update/allow", {{"pass", "1111"}}) == 403 && put(good) == 403 && idle());
+  assert(login("admin", "admin") && put(good) == 400 && says("пароль") && idle());
+  assert(post("/update/allow", {{"pass", "nope"}}) == 403 && put(good) == 400 && idle());
+  assert(post("/update/allow", {{"pass", "admin"}}) == 303 && req(HTTP_GET, "/update") == 200 && says("type=file"));
+  std::string allowed = sid;
+  assert(login("admin", "admin") && put(good) == 400 && idle());  // дозвіл лише для того входу, де ввели пароль
+  sid = allowed;
+  calm = false;
+  assert(put(good) == 400 && says("подавач працює") && idle());
+  calm = true;
+  assert(put(good, false, "http://evil.example") == 403 && idle());
+  assert(post("/update", {}) == 400 && says("файл не отримано"));
+  for (size_t i : {0, 12, 33, 1440}) { std::string bad = good; bad[i] = 'z'; assert(put(bad) == 400 && says("не прошивка подавача") && idle()); }
+  assert(put("short") == 400 && idle());
+  put(good, true);
+  assert(idle());
+  Update.broken = true;
+  assert(put(good) == 400 && says("пошкоджений") && idle());
+  Update.broken = false;
+  web::firmware.trial = true;
+  assert(put(good) == 400 && says("ще перевіряє") && idle());
+  web::firmware.trial = false;
+  assert(put(good) == 200 && Update.done && Update.data == good && web::upgrade == web::Upgrade::Restart);
+  // після перезапуску вхід лишається
+  std::string kept = web::resume;
+  assert(kept == sid + " admin");
+  web::sessions = Sessions();
+  assert(req(HTTP_GET, "/update") == 303);
+  web::firmware.trial = true;
+  web::resumeSession(kept.c_str());
+  assert(req(HTTP_GET, "/update/state") == 200 && says("trial"));
+  web::firmware.trial = false;
+  assert(req(HTTP_GET, "/update/state") == 200 && web::server.body == "ok" && put(good) == 400);
+  fakeMs += 11 * 60000;
+  web::upgrade = web::Upgrade::None;
+  Update.done = false;
+  // дозвіл діє 10 хвилин
+  assert(post("/update/allow", {{"pass", "admin"}}) == 303);
+  fakeMs += 11 * 60000;
+  assert(put(good) == 400 && idle());
+  mainLoop = before;
+
+  Trial t;
+  assert(t.update(29000, true) == Trial::Wait && t.update(30000, false) == Trial::Accept);
+  Trial dead;
+  assert(dead.update(179000, false) == Trial::Wait && dead.update(180000, false) == Trial::Reject);
+}
+
 int main() {
   shell.setJson();
   mainLoop = [] {
@@ -309,5 +387,6 @@ int main() {
   fakeMs += Sessions::IDLE_MS + 1;
   assert(req(HTTP_GET, "/state") == 401);
   telegram();
+  upgrade();
   puts("усе пройшло");
 }

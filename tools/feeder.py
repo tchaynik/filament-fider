@@ -15,6 +15,8 @@
   python tools/feeder.py user add test viewer           пароль спитає окремо
   python tools/feeder.py --host podavach.local login    увійти через Wi-Fi: спитає ім'я та пароль
   python tools/feeder.py --host podavach.local status   те саме через Wi-Fi (без log і monitor)
+  python tools/feeder.py --host podavach.local update --allow   адмін ще раз вводить пароль: 10 хвилин на оновлення
+  python tools/feeder.py --host podavach.local update           прошити .pio/build/feeder/firmware.bin через Wi-Fi
 
 Порт знаходиться сам, або --port COM5. Відповідь друкується як JSON, код виходу 1 означає помилку.
 Увесь обмін пишеться в logs/. З Python: with Feeder() as f: f.send("status")
@@ -22,7 +24,9 @@
 import argparse
 import csv
 import getpass
+import html
 import json
+import re
 import sys
 import threading
 import time
@@ -40,6 +44,7 @@ except ImportError:
 ESPRESSIF = 0x303A
 LOGS = Path(__file__).resolve().parent.parent / "logs"
 MOVES = ("feed", "auto", "jog")
+FIRMWARE = LOGS.parent / ".pio" / "build" / "feeder" / "firmware.bin"
 SESSIONS = Path.home() / ".feeder-sessions.json"  # лише тимчасові ключі входу, не паролі
 
 
@@ -229,20 +234,25 @@ def sessions():
         return {}
 
 
-def login(host, name, password):
-    """Входить і запам'ятовує тимчасовий ключ. Діє, доки плату не вимкнуть, або 12 годин без запитів."""
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_):
+        return None
 
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, *_):
-            return None
 
-    body = urllib.parse.urlencode({"name": name, "pass": password}).encode()
+def post(host, path, body, headers=None, timeout=5):
+    """Повертає відповідь, навіть якщо це відмова або переспрямування."""
     try:
-        r = urllib.request.build_opener(NoRedirect).open(f"http://{host}/login", body, timeout=5)
+        return urllib.request.build_opener(NoRedirect).open(urllib.request.Request(f"http://{host}{path}", body, headers or {}), timeout=timeout)
     except urllib.error.HTTPError as e:
-        r = e
+        return e
     except OSError as e:
         raise FeederError(f"немає зв'язку з {host}: {e}")
+
+
+def login(host, name, password):
+    """Входить і запам'ятовує тимчасовий ключ. Діє, доки плату не вимкнуть, або 12 годин без запитів."""
+    body = urllib.parse.urlencode({"name": name, "pass": password}).encode()
+    r = post(host, "/login", body)
     cookie = r.headers.get("Set-Cookie", "")
     if r.code != 303 or not cookie.startswith("sid="):
         raise FeederError("забагато спроб, зачекайте 5 секунд" if r.code == 429 else "неправильне ім'я або пароль")
@@ -302,6 +312,59 @@ class HttpFeeder(Feeder):
         return None
 
 
+def refusal(r):
+    """Причина зі сторінки відмови."""
+    if r.code == 401 or r.code == 303 and r.headers.get("Location") == "/login":
+        return "потрібен вхід: python tools/feeder.py --host АДРЕСА login"
+    if r.code == 404:
+        return "у цій прошивці ще немає оновлення через Wi-Fi, прошийте її раз через USB"
+    text = re.search(r"</h1><p>(.*?)</p>", r.read().decode("utf-8", "replace"), re.S)
+    return html.unescape(re.sub("<.*?>", "", text[1])) if text else f"плата відповіла {r.code}"
+
+
+def allow_update(host, password):
+    r = post(host, "/update/allow", urllib.parse.urlencode({"pass": password}).encode(), {"Cookie": f"sid={sessions().get(host, '')}"})
+    if r.code != 303 or r.headers.get("Location") != "/update":
+        raise FeederError(refusal(r))
+
+
+def update(host, file, wait=240):
+    """Надсилає прошивку й чекає, доки плата перевірить нову версію. Повертає status."""
+    try:
+        data = Path(file).read_bytes()
+    except OSError as e:
+        raise FeederError(f"файл не прочитано, спершу зберіть прошивку: {e}")
+    before = HttpFeeder(host).send("status")
+    if "slot" not in before:
+        raise FeederError("у цій прошивці ще немає оновлення через Wi-Fi, прошийте її раз через USB")
+    edge = "----feeder-firmware"
+    body = f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="firmware.bin"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode()
+    body += data + f"\r\n--{edge}--\r\n".encode()
+    print(f"Надсилаю {len(data) // 1024} КБ, зараз на платі {before['fw']}", file=sys.stderr)
+    r = post(host, "/update", body, {"Content-Type": f"multipart/form-data; boundary={edge}", "Cookie": f"sid={sessions().get(host, '')}"}, timeout=120)
+    if r.code != 200:
+        raise FeederError(refusal(r))
+    print("Записано. Плата перезапускається й перевіряє нову версію, не вимикайте живлення", file=sys.stderr)
+    time.sleep(min(5, wait / 4))
+    end = time.monotonic() + wait
+    problem = "плата не відповідає"
+    while time.monotonic() < end:
+        try:
+            s = HttpFeeder(host).send("status")
+            if s["slot"] == before["slot"]:
+                if s["rolled"]:
+                    raise SystemExit("Помилка: нова версія не запустилась, плата повернулась до " + s["fw"])
+                problem = "плата ще працює на попередній версії"
+            elif not s["trial"]:
+                return s
+            else:
+                problem = "плата ще перевіряє нову версію"
+        except FeederError as e:
+            problem = str(e)
+        time.sleep(1)
+    raise FeederError(f"оновлення не підтверджено: {problem}")
+
+
 def quoted(word):
     return '"' + word.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -357,6 +420,9 @@ def main():
     q.add_argument("action", nargs="?", choices=("add", "pass", "role", "name", "on", "off", "del"))
     q.add_argument("name", nargs="?", default="")
     q.add_argument("value", nargs="?", default="", help="роль для add і role, нове ім'я для name")
+    q = sub.add_parser("update", help="прошити через Wi-Fi, лише з --host")
+    q.add_argument("file", nargs="?", type=Path, default=FIRMWARE)
+    q.add_argument("--allow", action="store_true", help="ввести пароль адміна, без цього плата файл не прийме")
     q = sub.add_parser("raw")
     q.add_argument("text")
     a = p.parse_args()
@@ -373,6 +439,13 @@ def main():
             raise FeederError("вхід потрібен лише через Wi-Fi: додайте --host")
         login(a.host, input("Ім'я: "), getpass.getpass("Пароль: "))
         return print("Увійшли")
+    if a.cmd == "update":
+        if not a.host:
+            raise FeederError("update працює через Wi-Fi: додайте --host. Через USB: pio run -t upload")
+        if a.allow:
+            allow_update(a.host, getpass.getpass("Пароль того, хто увійшов: "))
+            return print("Дозволено. Тепер 10 хвилин можна запустити update без --allow")
+        return print(json.dumps(update(a.host, a.file), ensure_ascii=False, indent=1))
     if a.cmd == "monitor":
         return monitor(a.port)
     if a.cmd in MOVES and not a.near:

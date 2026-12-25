@@ -42,6 +42,7 @@ struct Emulator {
   const char* telegram(const cli::Request& r) { return r.what == 't' ? badToken(r.pass) : nullptr; }
   Users users() { return people; }
   const char* editUser(const cli::Request& r, const char* me) { return ::editUser(people, r.what, r.user, r.role, Secret(), r.name, me); }
+  FirmwareInfo firmware() { return {}; }
   WifiInfo wifiInfo() { return {mode, net.ssid, "", net.client, net.host}; }
 };
 
