@@ -39,7 +39,8 @@ Live live;
 bool changed = false, netChanged = false;  // змінено зі сторінки, головний цикл має забрати
 bool reload = false;                       // net новий, Wi-Fi треба запустити знову
 Users users;
-bool usersChanged = false;  // головний цикл має записати users у пам'ять
+AccessKeys keys;
+bool usersChanged = false;  // головний цикл має записати users і keys у пам'ять
 enum class Job : uint8_t { None, Waiting, Running, Done } job = Job::None;
 char line[160];
 Role lineRole = Role::None;
@@ -51,7 +52,7 @@ char address[16] = "";
 // Оновлення: сторінка просить (Ask), головний цикл завмирає (Go), а після запису перезапускає плату (Restart).
 enum class Upgrade : uint8_t { None, Ask, Go, Restart };
 volatile Upgrade upgrade = Upgrade::None;
-char resume[52] = "";  // «ключ ім'я» того, хто оновлює: після перезапуску вхід лишиться
+char resume[52] = "";  // «вхід ім'я» того, хто оновлює: після перезапуску вхід лишиться. З постійним ключем замість входу «-»
 FirmwareInfo firmware;
 
 volatile bool wanted = false, hold = false, resetAdmin = false;
@@ -155,8 +156,27 @@ String cookie() {
   return i < 0 ? String("") : all.substring(i + 6, i + 6 + 32);
 }
 
-// Хто надіслав запит. Роль щоразу береться зі списку, тож зміна прав діє одразу.
-User visitor() {
+void keyHash(const char* key, uint8_t (&out)[32]) {  // ключ випадковий і довгий, повільний хеш не потрібен
+  SHA256Builder sha;
+  sha.begin();
+  sha.add((const uint8_t*)key, strlen(key));
+  sha.calculate();
+  sha.getBytes(out);
+}
+
+bool byKey() { return server.header("X-Feeder-Key").length(); }
+
+// Хто надіслав запит. Роль щоразу береться зі списку, тож зміна прав діє одразу. update: ключ дозволяє оновлення.
+User visitor(bool* update = nullptr) {
+  if (byKey()) {
+    uint8_t h[32];
+    bool can = false;
+    keyHash(server.header("X-Feeder-Key").c_str(), h);
+    Guard g;
+    User* u = keys.who(users, h, can);
+    if (update) *update = can;
+    return u ? *u : User();
+  }
   String t = cookie();
   Guard g;
   User* u = sessions.who(t.c_str(), users, millis());
@@ -214,25 +234,35 @@ void loginPage() {
   send(200, h);
 }
 
-void login() {
-  if (foreign()) return;
+// Перевіряє ім'я й пароль із запиту. Якщо не можна, сама надсилає відповідь.
+bool proven(User& u, const char* what) {
+  if (foreign()) return false;
   // Після п'яти помилок поспіль одна спроба на 5 секунд, щоб пароль не підібрали перебором.
-  if (failures >= 5 && millis() - failedAt < 5000) return refuse(429, "Забагато спроб", "Зачекайте 5 секунд і спробуйте знову.", "/login");
+  if (failures >= 5 && millis() - failedAt < 5000) return refuse(429, "Забагато спроб", "Зачекайте 5 секунд і спробуйте знову.", "/login"), false;
   String name = server.arg("name"), pass = server.arg("pass");
-  User u;
   { Guard g; if (User* f = users.find(name.c_str())) u = *f; }
   if (pass.length() > 63 || !matches(pass.c_str(), u.secret) || u.role == Role::None || !u.on) {
     failures++;
     failedAt = millis();
-    journal::add(Via::Web, badName(name.c_str()) ? "?" : name.c_str(), "Вхід на сторінку", "неправильне ім'я або пароль");
-    return refuse(401, "Не вдалося увійти", "Неправильне ім'я або пароль.", "/login");
+    journal::add(Via::Web, badName(name.c_str()) ? "?" : name.c_str(), what, "неправильне ім'я або пароль");
+    return refuse(401, "Не вдалося увійти", "Неправильне ім'я або пароль.", "/login"), false;
   }
   failures = 0;
   lastSeen = millis();
+  return true;
+}
+
+void randomToken(char (&t)[33]) {
   uint8_t r[16];
-  char token[33];
   esp_fill_random(r, sizeof r);
-  for (int i = 0; i < 16; i++) snprintf(token + 2 * i, 3, "%02x", r[i]);
+  for (int i = 0; i < 16; i++) snprintf(t + 2 * i, 3, "%02x", r[i]);
+}
+
+void login() {
+  User u;
+  if (!proven(u, "Вхід на сторінку")) return;
+  char token[33];
+  randomToken(token);
   sessions.open(token, u, millis());
   journal::add(Via::Web, u.name, "Вхід на сторінку");
   server.sendHeader("Set-Cookie", String("sid=") + token + "; HttpOnly; SameSite=Strict; Path=/");
@@ -290,7 +320,11 @@ bool writing = false, written = false;
 String upgradeError;
 FirmwareCheck check;
 
-bool upgradeOpen() { return upgradeKey[0] && cookie() == upgradeKey && millis() - upgradeFrom < UPGRADE_MS; }
+bool upgradeOpen() {
+  bool can = false;
+  if (byKey()) return visitor(&can).role == Role::Admin && can;
+  return upgradeKey[0] && cookie() == upgradeKey && millis() - upgradeFrom < UPGRADE_MS;
+}
 
 void upgradePage() {
   User u;
@@ -325,10 +359,31 @@ void upgradeAllow() {
     journal::add(Via::Web, u.name, "Оновлення прошивки", "неправильний пароль");
     return refuse(403, "Не вдалося продовжити", "Неправильний пароль.", "/update");
   }
+  if (byKey()) return refuse(400, "Не вдалося продовжити", "Дозвіл для ключа дають під час його створення: key --update.", "/update");
   failures = 0;
   strlcpy(upgradeKey, cookie().c_str(), sizeof upgradeKey);
   upgradeFrom = millis();
   redirect("/update");
+}
+
+// Новий ключ для програми, наприклад tools/feeder.py. Показуємо його один раз, попередній ключ цього користувача зникає.
+void newKey() {
+  User u;
+  if (!proven(u, "Створити ключ")) return;
+  bool update = server.arg("update") == "1";
+  if (update && u.role != Role::Admin) return refuse(403, "Ключ не створено", "Оновлювати прошивку може лише адмін.", "/");
+  char key[33];
+  uint8_t h[32];
+  randomToken(key);
+  keyHash(key, h);
+  {
+    Guard g;
+    keys.put(users, u, h, update);
+    usersChanged = true;
+  }
+  journal::add(Via::Web, u.name, update ? "Створити ключ, оновлення дозволено" : "Створити ключ");
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "text/plain", key);
 }
 
 void upgradeStop(const char* why) {
@@ -363,7 +418,7 @@ void upgradeChunk() {
     lastSeen = millis();
     String from = server.header("Origin");
     if ((from.length() && from != "http://" + server.hostHeader()) || visitor().role != Role::Admin) return upgradeStop("немає доступу");
-    if (!upgradeOpen()) return upgradeStop("спершу введіть свій пароль");
+    if (!upgradeOpen()) return upgradeStop(byKey() ? "цей ключ не дозволяє оновлення, створіть новий із --update" : "спершу введіть свій пароль");
     if (firmware.trial) return upgradeStop("плата ще перевіряє попереднє оновлення, зачекайте пів хвилини");
     if (!upgradeAsk()) return upgradeStop("подавач працює. Вимкніть автоматику й дочекайтесь, поки мотори стануть");
     if (!Update.begin()) return upgradeStop("плата не дала місця для нової версії");
@@ -397,7 +452,7 @@ void upgradeDone() {
   }
   send(200, "<h1>Нову версію записано</h1><p>Плата перезапускається. За хвилину відкрийте <a href=/update>сторінку оновлення</a>.</p>");
   Guard g;
-  snprintf(resume, sizeof resume, "%s %s", upgradeKey, u.name);
+  snprintf(resume, sizeof resume, "%s %s", byKey() ? "-" : upgradeKey, u.name);
   upgradeKey[0] = 0;
   upgrade = Upgrade::Restart;
 }
@@ -405,9 +460,9 @@ void upgradeDone() {
 // Після перезапуску лишає вхід тому, хто оновлював. Викликати до start().
 void resumeSession(const char* text) {
   char key[33], name[17];
-  if (sscanf(text, "%32s %16s", key, name) != 2 || strlen(key) != 32) return;
+  if (sscanf(text, "%32s %16s", key, name) != 2 || (strlen(key) != 32 && strcmp(key, "-"))) return;
   if (User* u = users.find(name)) {
-    sessions.open(key, *u, millis());
+    if (key[1]) sessions.open(key, *u, millis());
     journal::add(Via::Web, name, "Оновлення прошивки", firmware.trial ? nullptr : "нова версія не запустилась");
   }
 }
@@ -458,7 +513,8 @@ void usersPage() {
   User me;
   if (!allowed(Role::Admin, &me)) return;
   Users all;
-  { Guard g; all = users; }
+  AccessKeys known;
+  { Guard g; all = users; known = keys; }
   String h = String("<h1>Користувачі</h1>") + saved("Збережено");
   for (const User& u : all.list) {
     if (u.role == Role::None) continue;
@@ -472,6 +528,7 @@ void usersPage() {
     if (&u != &all.list[0] && strcmp(u.name, me.name)) {
       h += form + "<div class=row><button name=do value=" + (u.on ? "off>Вимкнути" : "on>Увімкнути") + "</button><button class=bad name=do value=del onclick=\"return confirm('Видалити користувача?')\">Видалити</button></div></form>";
     }
+    if (AccessKeys::Key* k = known.of(u)) h += form + "<p>Є ключ для програм" + (k->update ? ", дозволяє оновлювати прошивку" : "") + ". Новий пароль теж його скасує.</p><button name=do value=unkey>Відкликати ключ</button></form>";
     h += "</details>";
   }
   h += "<h2>Додати користувача</h2><form method=post action=/users><label class=field>Ім'я<small>Латинські літери, цифри, крапка, _ або -</small><input name=name maxlength=16 autocapitalize=none autocomplete=off required></label>"
@@ -484,6 +541,16 @@ void usersSave() {
   User me;
   if (!allowed(Role::Admin, &me)) return;
   String what = server.arg("do"), name = server.arg("name"), pass = server.arg("pass");
+  if (what == "unkey") {
+    bool ok = false;
+    {
+      Guard g;
+      if (User* u = users.find(name.c_str())) { ok = keys.of(*u); keys.drop(*u); usersChanged = true; }
+    }
+    if (!ok) return refuse(400, "Не збережено", "Ключа вже немає.", "/users");
+    journal::add(Via::Web, me.name, (String("Відкликати ключ ") + name).c_str());
+    return redirect("/users?ok=1");
+  }
   Role role = roleOf(server.arg("role").c_str());
   bool withPass = what == "add" || what == "pass";
   char op = what == "add" ? 'a' : what == "pass" ? 'p' : what == "role" ? 'l' : what == "del" ? 'd' : what == "name" ? 'n' : what == "on" ? '1' : what == "off" ? '0' : 0;
@@ -857,8 +924,8 @@ void begin() {
   tg::roleFor = roleFor;
   tg::execute = [](const char* text, Role role, const char* user, String& reply) { return execute(text, role, user, reply, Via::Telegram); };
   tg::describe = describe;
-  static const char* headers[] = {"Origin", "Cookie"};
-  server.collectHeaders(headers, 2);
+  static const char* headers[] = {"Origin", "Cookie", "X-Feeder-Key"};
+  server.collectHeaders(headers, 3);
   server.on("/", HTTP_GET, [] { if (!portal()) home(); });
   server.onNotFound(missing);
   server.on("/state", HTTP_GET, state);
@@ -868,6 +935,7 @@ void begin() {
   server.on("/save", HTTP_POST, save);
   server.on("/login", HTTP_GET, loginPage);
   server.on("/login", HTTP_POST, login);
+  server.on("/key", HTTP_POST, newKey);
   server.on("/logout", HTTP_POST, logout);
   server.on("/password", HTTP_GET, passwordPage);
   server.on("/password", HTTP_POST, passwordSave);

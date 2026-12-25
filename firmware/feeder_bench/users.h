@@ -143,6 +143,48 @@ inline const char* editUser(Users& list, char what, const char* name, Role role,
   return "невідома дія";
 }
 
+// Постійні ключі для програм, не більше одного на користувача. Самого ключа плата не знає, лише хеш.
+// Ключ належить тому, чия сіль: переживає нове ім'я, а новий пароль чи видалення користувача його скасовують.
+// Лежить у пам'яті плати як є, тож зміна полів потребує нового VERSION.
+struct AccessKeys {
+  static const uint8_t VERSION = 1;
+  uint8_t version = VERSION;
+  struct Key {
+    bool used = false, update = false;  // update: можна оновлювати прошивку без повторного пароля
+    uint8_t salt[16] = {}, hash[32] = {};
+  } list[Users::MAX];
+
+  Key* of(const User& u) {
+    for (Key& k : list) if (k.used && u.role != Role::None && !memcmp(k.salt, u.secret.salt, sizeof k.salt)) return &k;
+    return nullptr;
+  }
+  void put(Users& users, const User& u, const uint8_t (&hash)[32], bool update) {
+    Key* place = of(u);
+    for (Key& k : list) if (!place && !owner(users, k)) place = &k;  // користувачів не більше, ніж місць
+    if (!place) return;
+    place->used = true;
+    place->update = update;
+    memcpy(place->salt, u.secret.salt, sizeof place->salt);
+    memcpy(place->hash, hash, sizeof hash);
+  }
+  void drop(const User& u) { if (Key* k = of(u)) *k = Key(); }
+  User* who(Users& users, const uint8_t (&hash)[32], bool& update) {
+    User* found = nullptr;
+    for (Key& k : list) {
+      if (!k.used || !sameBytes(k.hash, hash, sizeof hash)) continue;
+      User* u = owner(users, k);
+      if (u && u->on) { found = u; update = k.update; }
+    }
+    return found;
+  }
+
+ private:
+  User* owner(Users& users, const Key& k) {
+    if (k.used) for (User& u : users.list) if (u.role != Role::None && !memcmp(k.salt, u.secret.salt, sizeof k.salt)) return &u;
+    return nullptr;
+  }
+};
+
 // Хто зараз увійшов. Живе лише в оперативній пам'яті: після вимкнення треба увійти знову.
 struct Sessions {
   static const uint32_t IDLE_MS = 12 * 3600 * 1000;

@@ -117,12 +117,16 @@ void loadUsers() {
     usersUnsaved = true;
   }
   web::users = u;
+  AccessKeys k;
+  if (store.getBytesLength("keys") == sizeof k && store.getBytes("keys", &k, sizeof k) == sizeof k && k.version == AccessKeys::VERSION) web::keys = k;
 }
 
 void saveUsers() {
   Users u;
-  { web::Guard g; u = web::users; }
+  AccessKeys k;
+  { web::Guard g; u = web::users; k = web::keys; }
   store.putBytes("users", &u, sizeof u);
+  store.putBytes("keys", &k, sizeof k);
   usersUnsaved = false;
 }
 

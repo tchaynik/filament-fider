@@ -64,6 +64,7 @@ try:
     link = feeder.Feeder(port, log=False)
 
     class Page(BaseHTTPRequestHandler):
+        key = None
         allowed, asked, end = False, None, {"slot": "app1", "trial": 0, "fw": "new"}
 
         def do_POST(self):
@@ -88,6 +89,15 @@ try:
                 self.end_headers()
                 Page.asked = 0 if good else None
                 return self.wfile.write(b"ok" if good else "<h1>Ні</h1><p>Причина: спершу введіть <b>пароль</b>.</p>".encode())
+            if self.path == "/key":
+                Page.key = "k" * 32 if line == b"name=admin&pass=a%26+b&update=1" else None
+                self.send_response(200 if Page.key else 401)
+                self.end_headers()
+                return self.wfile.write((Page.key or "").encode())
+            if self.headers["X-Feeder-Key"]:
+                known = self.headers["X-Feeder-Key"] == Page.key and not self.headers["Cookie"]
+                self.headers.replace_header("X-Feeder-Key", "")
+                self.headers["Cookie"] = "sid=" + ("a" * 32 if known else "")
             if self.headers["Cookie"] != "sid=" + "a" * 32:
                 self.send_response(401)
                 self.end_headers()
@@ -113,6 +123,8 @@ try:
     host = f"127.0.0.1:{web.server_port}"
     feeder.SESSIONS = Path("/tmp/feeder-sessions-test.json")
     feeder.SESSIONS.unlink(missing_ok=True)
+    feeder.KEYS = Path("/tmp/feeder-keys-test.json")
+    feeder.KEYS.unlink(missing_ok=True)
     for wrong in (lambda: feeder.HttpFeeder(host), lambda: feeder.login(host, "admin", "nope")):
         try:
             wrong()
@@ -146,6 +158,15 @@ try:
     assert feeder.update(host, image, wait=12)["fw"] == "new"
     Page.asked, Page.end = None, {"slot": "", "rolled": 1}
     fails(lambda: feeder.update(host, image, wait=12), "повернулась")
+    Page.asked = None
+    fails(lambda: feeder.create_key(host, "admin", "nope", True), "неправильне")
+    feeder.create_key(host, "admin", "a& b", True)
+    feeder.SESSIONS.unlink()
+    assert feeder.HttpFeeder(host).send("status")["fw"] and "a& b" not in feeder.KEYS.read_text()
+    Page.key = "x" * 32
+    fails(lambda: feeder.HttpFeeder(host), "не приймає збережений ключ")
+    feeder.login(host, "admin", "a& b")
+    assert feeder.HttpFeeder(host).send("status")["fw"]
     web.shutdown()
 finally:
     board.kill()

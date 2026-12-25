@@ -250,6 +250,63 @@ void upgrade() {
   assert(post("/update/allow", {{"pass", "admin"}}) == 303);
   fakeMs += 11 * 60000;
   assert(put(good) == 400 && idle());
+
+  // постійний ключ: створюється раз паролем, діє замість входу, права за роллю
+  auto with = [&](const std::string& key, HTTPMethod m, const char* path, Args a = {}) {
+    WebServer& s = web::server;
+    s.args = a; s.in = {{"X-Feeder-Key", key}, {"Cookie", "sid=" + sid}}; s.out.clear(); s.how = m; s.path = path; s.code = 0;
+    s.routes[m].at(path)();
+    return s.code;
+  };
+  auto send = [&](const std::string& key) {
+    WebServer& s = web::server;
+    s.in = {{"X-Feeder-Key", key}}; s.how = HTTP_POST;
+    s.file.status = UPLOAD_FILE_START; s.chunk();
+    s.file.status = UPLOAD_FILE_WRITE;
+    for (size_t i = 0; i < good.size(); i += s.file.currentSize) { s.file.currentSize = std::min(sizeof s.file.buf, good.size() - i); memcpy(s.file.buf, &good[i], s.file.currentSize); s.chunk(); }
+    s.file.status = UPLOAD_FILE_END; s.chunk();
+    return with(key, HTTP_POST, "/update");
+  };
+  std::string admin = sid;
+  sid = "";
+  fakeMs += 6000;
+  assert(post("/key", {{"name", "exp"}, {"pass", "nope"}}) == 401 && post("/key", {{"name", "exp"}, {"pass", "1111"}, {"update", "1"}}) == 403);
+  assert(post("/key", {{"name", "exp"}, {"pass", "1111"}}) == 200 && web::usersChanged);
+  std::string first = web::server.body;
+  assert(first.size() == 32 && with(first, HTTP_GET, "/settings") == 200 && with(first, HTTP_GET, "/users") == 403 && send(first) == 403);
+  assert(with("0" + first.substr(1), HTTP_GET, "/state") == 401 && with(first + "0", HTTP_GET, "/state") == 401);
+  assert(post("/key", {{"name", "exp"}, {"pass", "1111"}}) == 200);
+  std::string second = web::server.body;
+  assert(with(first, HTTP_GET, "/state") == 401 && with(second, HTTP_GET, "/state") == 200);
+  sid = admin;
+  for (auto n : {"a2", "a3", "a4"}) assert(act("del", n));
+  assert(act("add", "robot", {{"pass", "1111"}, {"role", "admin"}}) && post("/key", {{"name", "robot"}, {"pass", "1111"}}) == 200);
+  std::string robot = web::server.body;
+  assert(send(robot) == 400 && says("не дозволяє оновлення") && with(robot, HTTP_POST, "/update/allow", {{"pass", "1111"}}) == 400 && send(robot) == 400);
+  assert(post("/key", {{"name", "robot"}, {"pass", "1111"}, {"update", "1"}}) == 200);
+  robot = web::server.body;
+  calm = false;
+  assert(send(robot) == 400 && says("подавач працює"));
+  calm = true;
+  assert(act("name", "robot", {{"to", "claude"}}) && with(robot, HTTP_GET, "/users") == 200 && says("дозволяє оновлювати прошивку"));
+  assert(send(robot) == 200 && !strcmp(web::resume, "- claude"));
+  web::upgrade = web::Upgrade::None;
+  Update.done = false;
+  AccessKeys saved = web::keys;  // перезапуск: ключ лежить у пам'яті плати
+  web::sessions = Sessions();
+  web::resumeSession("- claude");
+  web::keys = saved;
+  assert(with(robot, HTTP_GET, "/users") == 200);
+  assert(login("admin", "admin") && act("role", "claude", {{"role", "expert"}}) && send(robot) == 403 && act("role", "claude", {{"role", "admin"}}));
+  assert(act("off", "claude") && with(robot, HTTP_GET, "/state") == 401 && act("on", "claude") && with(robot, HTTP_GET, "/state") == 200);
+  assert(act("unkey", "claude") && with(robot, HTTP_GET, "/state") == 401 && !act("unkey", "claude") && !act("unkey", "nobody"));
+  assert(act("pass", "exp", {{"pass", "2222"}}) && with(second, HTTP_GET, "/state") == 401);
+  assert(act("del", "claude") && act("del", "exp"));
+  for (int i = 0; i < 20; i++) {  // місця видалених користувачів звільняються
+    assert(act("add", "tmp", {{"pass", "1111"}, {"role", "viewer"}}) && post("/key", {{"name", "tmp"}, {"pass", "1111"}}) == 200);
+    std::string k = web::server.body;
+    assert(with(k, HTTP_GET, "/state") == 200 && act("del", "tmp") && with(k, HTTP_GET, "/state") == 401);
+  }
   mainLoop = before;
 
   Trial t;

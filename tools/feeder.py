@@ -14,6 +14,7 @@
   python tools/feeder.py wifi client "Моя мережа"    пароль спитає окремо і в лог не запише
   python tools/feeder.py user add test viewer           пароль спитає окремо
   python tools/feeder.py --host podavach.local login    увійти через Wi-Fi: спитає ім'я та пароль
+  python tools/feeder.py --host podavach.local key --update   раз увести ім'я та пароль, далі вхід не потрібен
   python tools/feeder.py --host podavach.local status   те саме через Wi-Fi (без log і monitor)
   python tools/feeder.py --host podavach.local update --allow   адмін ще раз вводить пароль: 10 хвилин на оновлення
   python tools/feeder.py --host podavach.local update           прошити .pio/build/feeder/firmware.bin через Wi-Fi
@@ -45,6 +46,7 @@ ESPRESSIF = 0x303A
 LOGS = Path(__file__).resolve().parent.parent / "logs"
 MOVES = ("feed", "auto", "jog")
 FIRMWARE = LOGS.parent / ".pio" / "build" / "feeder" / "firmware.bin"
+KEYS = Path.home() / ".feeder-keys.json"  # постійні ключі: поза репозиторієм, нікому не показувати
 SESSIONS = Path.home() / ".feeder-sessions.json"  # лише тимчасові ключі входу, не паролі
 
 
@@ -227,11 +229,32 @@ class Feeder:
             print(f"УВАГА: стоп не підтверджено ({e}). Вимкніть 24 В.", file=sys.stderr)
 
 
-def sessions():
+def stored(file):
     try:
-        return json.loads(SESSIONS.read_text(encoding="utf-8"))
+        return json.loads(file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+
+
+def store(file, host, value):
+    known = stored(file)
+    known.pop(host, None)
+    if value:
+        known[host] = value
+    file.touch(mode=0o600)
+    file.write_text(json.dumps(known), encoding="utf-8")
+
+
+def auth(host):
+    """Постійний ключ, а якщо його немає, тимчасовий вхід."""
+    key = stored(KEYS).get(host)
+    return {"X-Feeder-Key": key} if key else {"Cookie": f"sid={stored(SESSIONS).get(host, '')}"}
+
+
+def no_entry(host):
+    if host in stored(KEYS):
+        return "плата не приймає збережений ключ, створіть новий: python tools/feeder.py --host АДРЕСА key"
+    return "потрібен вхід: python tools/feeder.py --host АДРЕСА key (назавжди) або login (до вимкнення плати)"
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -256,10 +279,16 @@ def login(host, name, password):
     cookie = r.headers.get("Set-Cookie", "")
     if r.code != 303 or not cookie.startswith("sid="):
         raise FeederError("забагато спроб, зачекайте 5 секунд" if r.code == 429 else "неправильне ім'я або пароль")
-    known = sessions()
-    known[host] = cookie[4:].split(";")[0]
-    SESSIONS.touch(mode=0o600)
-    SESSIONS.write_text(json.dumps(known), encoding="utf-8")
+    store(SESSIONS, host, cookie[4:].split(";")[0])
+    if host in stored(KEYS):
+        store(KEYS, host, None)  # інакше ключ мав би перевагу над новим входом
+
+
+def create_key(host, name, password, can_update):
+    r = post(host, "/key", urllib.parse.urlencode({"name": name, "pass": password, "update": int(can_update)}).encode())
+    if r.code != 200:
+        raise FeederError("неправильне ім'я або пароль" if r.code == 401 else refusal(host, r))
+    store(KEYS, host, r.read().decode().strip())
 
 
 class HttpFeeder(Feeder):
@@ -267,7 +296,7 @@ class HttpFeeder(Feeder):
 
     def __init__(self, host, on_state=None, on_event=None):
         self.url = f"http://{host}/cli"
-        self.token = sessions().get(host, "")
+        self.host, self.auth = host, auth(host)
         self.on_state, self.on_event, self.log = on_state, on_event, None
         self.send("json on")
 
@@ -276,12 +305,12 @@ class HttpFeeder(Feeder):
 
     def send(self, command, timeout=5):
         try:
-            q = urllib.request.Request(self.url, command.encode(), {"Content-Type": "text/plain", "Cookie": f"sid={self.token}"})
+            q = urllib.request.Request(self.url, command.encode(), {"Content-Type": "text/plain", **self.auth})
             with urllib.request.urlopen(q, timeout=timeout) as r:
                 lines = r.read().decode("utf-8").splitlines()
         except urllib.error.HTTPError as e:
             if e.code == 401:
-                raise FeederError("потрібен вхід: python tools/feeder.py --host АДРЕСА login")
+                raise FeederError(no_entry(self.host))
             raise FeederError(f"плата відповіла {e.code} на «{command.split()[0]}»")
         except OSError as e:
             raise FeederError(f"немає зв'язку з {self.url}: {e}")
@@ -312,20 +341,20 @@ class HttpFeeder(Feeder):
         return None
 
 
-def refusal(r):
+def refusal(host, r):
     """Причина зі сторінки відмови."""
     if r.code == 401 or r.code == 303 and r.headers.get("Location") == "/login":
-        return "потрібен вхід: python tools/feeder.py --host АДРЕСА login"
+        return no_entry(host)
     if r.code == 404:
-        return "у цій прошивці ще немає оновлення через Wi-Fi, прошийте її раз через USB"
+        return "у прошивці на платі цього ще немає, спершу оновіть її"
     text = re.search(r"</h1><p>(.*?)</p>", r.read().decode("utf-8", "replace"), re.S)
     return html.unescape(re.sub("<.*?>", "", text[1])) if text else f"плата відповіла {r.code}"
 
 
 def allow_update(host, password):
-    r = post(host, "/update/allow", urllib.parse.urlencode({"pass": password}).encode(), {"Cookie": f"sid={sessions().get(host, '')}"})
+    r = post(host, "/update/allow", urllib.parse.urlencode({"pass": password}).encode(), auth(host))
     if r.code != 303 or r.headers.get("Location") != "/update":
-        raise FeederError(refusal(r))
+        raise FeederError(refusal(host, r))
 
 
 def update(host, file, wait=240):
@@ -341,9 +370,9 @@ def update(host, file, wait=240):
     body = f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="firmware.bin"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode()
     body += data + f"\r\n--{edge}--\r\n".encode()
     print(f"Надсилаю {len(data) // 1024} КБ, зараз на платі {before['fw']}", file=sys.stderr)
-    r = post(host, "/update", body, {"Content-Type": f"multipart/form-data; boundary={edge}", "Cookie": f"sid={sessions().get(host, '')}"}, timeout=120)
+    r = post(host, "/update", body, {"Content-Type": f"multipart/form-data; boundary={edge}", **auth(host)}, timeout=120)
     if r.code != 200:
-        raise FeederError(refusal(r))
+        raise FeederError(refusal(host, r))
     print("Записано. Плата перезапускається й перевіряє нову версію, не вимикайте живлення", file=sys.stderr)
     time.sleep(min(5, wait / 4))
     end = time.monotonic() + wait
@@ -416,6 +445,8 @@ def main():
     q.add_argument("mode", nargs="?", choices=("ap", "client", "name", "on", "off", "reset"))
     q.add_argument("ssid", nargs="?")
     sub.add_parser("login", help="вхід через Wi-Fi, лише з --host")
+    q = sub.add_parser("key", help="створити постійний ключ замість входу, лише з --host")
+    q.add_argument("--update", action="store_true", help="дозволити з цим ключем оновлювати прошивку без пароля (лише адмін)")
     q = sub.add_parser("user", help="без параметрів: перелік")
     q.add_argument("action", nargs="?", choices=("add", "pass", "role", "name", "on", "off", "del"))
     q.add_argument("name", nargs="?", default="")
@@ -439,6 +470,11 @@ def main():
             raise FeederError("вхід потрібен лише через Wi-Fi: додайте --host")
         login(a.host, input("Ім'я: "), getpass.getpass("Пароль: "))
         return print("Увійшли")
+    if a.cmd == "key":
+        if not a.host:
+            raise FeederError("ключ потрібен лише через Wi-Fi: додайте --host")
+        create_key(a.host, input("Ім'я: "), getpass.getpass("Пароль: "), a.update)
+        return print(f"Ключ збережено в {KEYS}. Входити більше не треба")
     if a.cmd == "update":
         if not a.host:
             raise FeederError("update працює через Wi-Fi: додайте --host. Через USB: pio run -t upload")
