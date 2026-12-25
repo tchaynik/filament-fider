@@ -7,15 +7,18 @@ struct WebServer {
   std::string path, body;
   HTTPMethod how = HTTP_GET;
   int code = 0;
+  std::string host = "podavach.local";
+  std::function<void()> lost;
   WebServer(int) {}
   void on(const char* p, HTTPMethod m, std::function<void()> f) { routes[m][p] = f; }
+  void onNotFound(std::function<void()> f) { lost = f; }
   void collectHeaders(const char**, int) {}
   void begin() {}
   void stop() {}
   void handleClient() {}
   HTTPMethod method() { return how; }
   String uri() { return path; }
-  String hostHeader() { return "podavach.local"; }
+  String hostHeader() { return host; }
   String header(const char* n) { return in[n]; }
   String arg(const char* n) { return args.count(n) ? args[n] : ""; }
   bool hasArg(const char* n) { return args.count(n); }

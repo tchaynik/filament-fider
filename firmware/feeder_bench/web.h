@@ -29,7 +29,7 @@ struct Live {
 };
 
 namespace web {
-DNSServer dns;  // у власній мережі: для телефонів, що не вміють mDNS
+DNSServer dns;  // у власній мережі: будь-яке ім'я веде до подавача, тож телефон сам відкриває сторінку
 
 SemaphoreHandle_t lock;  // захищає все до порожнього рядка
 Config config;
@@ -175,7 +175,38 @@ bool allowed(Role need, User* who = nullptr) {
   return false;
 }
 
-void loginPage() { lastSeen = millis(); send(200, LOGIN); }
+// Адреса плати у власній мережі, інакше порожньо.
+String ownAddress() {
+  Guard g;
+  return mode == Wifi::Ap || mode == Wifi::Standard ? address : "";
+}
+
+// Телефон після під'єднання перевіряє інтернет за чужою адресою. Переспрямування на подавач відкриває віконце входу.
+// Не відповідати 204, ніби інтернет є: перевірка HTTPS однаково не пройде, і Android спитає, чи лишатись у мережі.
+// Ведемо на IP, а не на .local: у віконці ім'я може не знайтись.
+bool portal() {
+  String ip = ownAddress(), asked = server.hostHeader(), name;
+  { Guard g; name = net.host; }
+  if (!ip.length() || asked == ip || asked == name + ".local") return false;
+  server.sendHeader("Cache-Control", "no-store");
+  server.sendHeader("Location", "http://" + ip + "/");
+  server.send(302, "text/plain", "Podavach");
+  return true;
+}
+
+void missing() {
+  if (!portal()) refuse(404, "Немає такої сторінки", "Можливо, адресу введено з помилкою.", "/");
+}
+
+void loginPage() {
+  lastSeen = millis();
+  String h = LOGIN;
+  if (ownAddress().length()) {
+    Guard g;
+    h += String("<p class=soft>Усе можна зробити просто в цьому віконці. Потрібен звичайний браузер? На Android виберіть у меню віконця пункт «Використовувати мережу як є» або схожий, на iPhone залишіться в мережі без інтернету, і відкрийте <b>http://") + net.host + ".local</b>.</p>";
+  }
+  send(200, h);
+}
 
 void login() {
   if (foreign()) return;
@@ -673,7 +704,7 @@ void task(void*) {
       last = plan.mode;
       bool own = last == Wifi::Ap || last == Wifi::Standard;
       if (own || last == Wifi::Client) MDNS.begin(n.host);
-      if (own) dns.start(53, String(n.host) + ".local", WiFi.softAPIP());
+      if (own) dns.start(53, "*", WiFi.softAPIP());
       IPAddress ip = last == Wifi::Client ? WiFi.localIP() : last == Wifi::Off || last == Wifi::Connecting ? IPAddress(0, 0, 0, 0) : WiFi.softAPIP();
       Guard g;
       mode = last;
@@ -692,7 +723,8 @@ void begin() {
   tg::describe = describe;
   static const char* headers[] = {"Origin", "Cookie"};
   server.collectHeaders(headers, 2);
-  server.on("/", HTTP_GET, home);
+  server.on("/", HTTP_GET, [] { if (!portal()) home(); });
+  server.onNotFound(missing);
   server.on("/state", HTTP_GET, state);
   server.on("/latin.woff2", HTTP_GET, [] { font(FONT_LATIN, sizeof FONT_LATIN); });
   server.on("/cyrillic.woff2", HTTP_GET, [] { font(FONT_CYRILLIC, sizeof FONT_CYRILLIC); });

@@ -235,6 +235,25 @@ int main() {
   same["host"] = "a b";
   assert(post("/wifi", same) == 400 && !strcmp(web::net.host, "feeder-2"));
   assert(req(HTTP_GET, "/wifi") == 200 && web::server.body.find("feeder-2") != std::string::npos);
+  // власна мережа: перевірка інтернету з телефона веде на сторінку подавача, у домашній мережі ні
+  auto ask = [](const char* host, bool root) {
+    web::server.host = host;
+    web::server.out.clear();
+    if (root) req(HTTP_GET, "/"); else web::server.lost();
+    web::server.host = "podavach.local";
+    return web::server.code;
+  };
+  strcpy(web::net.host, "podavach");
+  for (auto m : {Wifi::Ap, Wifi::Standard}) {
+    web::mode = m;
+    strcpy(web::address, "192.168.4.1");
+    assert(ask("connectivitycheck.gstatic.com", false) == 302 && web::server.out["Location"] == "http://192.168.4.1/");
+    assert(ask("captive.apple.com", true) == 302 && ask("192.168.4.1", true) == 200 && ask("podavach.local", true) == 200 && ask("192.168.4.1", false) == 404);
+    assert(req(HTTP_GET, "/login") == 200 && web::server.body.find("http://podavach.local") != std::string::npos);
+  }
+  web::mode = Wifi::Client;
+  assert(ask("captive.apple.com", false) == 404 && ask("192.168.1.7", true) == 200);
+  web::mode = Wifi::Off;
   // чужа сторінка
   assert(req(HTTP_POST, "/cli", {{"plain", "stop"}}, "http://evil.example") == 403);
 
