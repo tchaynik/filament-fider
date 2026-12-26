@@ -1,17 +1,21 @@
 partdown 3
-part "Мікроперемикач D2F-01L" {
+part "Мікроперемикач KW11 з дугою" {
   material "ABS"
   color "#3b3e42"
   bought
-  // Omron D2F із пелюсткою: корпус 12,8 × 6,5 × 5,8 мм, два отвори Ø2 мм через 6,5 мм під гвинти M2.
-  // Висота отворів над низом корпусу 1,5 мм і нахил пелюстки приблизні. Пелюстка спрацьовує за 6,8 ± 1,5 мм над отворами
-  sketch plan on yz { b = rect(12.8 mm, 6.5 mm, center: [0, 0]) - circle(d: 2 mm, center: [3.25 mm, -1.75 mm]) - circle(d: 2 mm, center: [-3.25 mm, -1.75 mm]) }
-  body = extrude(plan, 5.8 mm, both: true)
-  sketch lever_plan on yz { l = polygon([[4 mm, 3.25 mm], [4.6 mm, 3.25 mm], [-6 mm, 6.15 mm], [-6 mm, 5.85 mm]]) }
-  lever = extrude(lever_plan, 3 mm, both: true)
+  // KW11-3Z із дугоподібним важелем. Корпус 19,8 × 10,2 × 6,4 мм, два отвори Ø2,35 мм через 9,5 мм під гвинти M2.
+  // Короткий важіль KW11-3Z-E, у магазинах 16 або 17 мм. Радіус дуги й висота отворів над низом корпусу (2,5 мм) зняті з рисунка, звірити зі справжнім
+  // Початок координат: верх дуги в мить клацання
+  param tip_x: length = 15 mm in 13..19 mm "Від отвору біля осі важеля до верху дуги"
+  param tip_h: length = 10.7 mm in 9..14 mm "Від отворів до верху дуги в мить клацання"
+  param arc_r: length = 2 mm in 1.5..3.2 mm "Радіус дуги"
+  sketch plan on yz { b = polygon([[tip_x + 5.15 mm, -tip_h - 2.5 mm], [tip_x + 5.15 mm, 7.7 mm - tip_h], [tip_x - 4 mm, 7.7 mm - tip_h], [tip_x - 5 mm, 6.9 mm - tip_h], [tip_x - 14.65 mm, 6.9 mm - tip_h], [tip_x - 14.65 mm, -tip_h - 2.5 mm]]) - circle(d: 2.35 mm, center: [tip_x, -tip_h]) - circle(d: 2.35 mm, center: [tip_x - 9.5 mm, -tip_h]) }
+  body = extrude(plan, 6.4 mm, both: true)
+  sketch lever_plan on yz { l = stroke([tip_x + 1.9 mm, 7.4 mm - tip_h], line([tip_x + 1.9 mm, 8.2 mm - tip_h]), line([arc_r - 0.15 mm, -arc_r]), arc([-0.9 * arc_r, -0.63 * arc_r], through: [0, -0.15 mm]), width: 0.3 mm) }
+  lever = extrude(lever_plan, 3.7 mm, both: true)
   color lever "#c9cdd2"
-  sketch pin_plan on yz { p = rect(1.2 mm, 3.4 mm, center: [0, -4.8 mm]) + rect(1.2 mm, 3.4 mm, center: [5.08 mm, -4.8 mm]) + rect(1.2 mm, 3.4 mm, center: [-5.08 mm, -4.8 mm]) }
-  pins = extrude(pin_plan, 0.5 mm, both: true)
+  sketch pin_plan on yz { p = rect(0.5 mm, 4.4 mm, center: [tip_x + 3.3 mm, -tip_h - 4.3 mm]) + rect(0.5 mm, 4.4 mm, center: [tip_x - 5.5 mm, -tip_h - 4.3 mm]) + rect(0.5 mm, 4.4 mm, center: [tip_x - 12.8 mm, -tip_h - 4.3 mm]) }
+  pins = extrude(pin_plan, 3.2 mm, both: true)
   color pins "#c9cdd2"
   frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
 }

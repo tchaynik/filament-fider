@@ -13,9 +13,9 @@ struct World {
   std::string told;  // усі сповіщення поспіль
   int notes = 0;
   // Нитка: кінчик і хвіст, мм від датчика C. Координата до каретки = після каретки + p.
-  // Шестерні каналу -97, датчик каналу -67, шестерні принтера G.
+  // Шестерні каналу -97, датчик каналу -58.5, шестерні принтера G.
   struct Fil { bool here = false; float tip = 0, len = 0; };
-  static constexpr float G = 1080, GEAR = -97, SENSE = -67;
+  static constexpr float G = 1080, GEAR = -97, SENSE = -58.5f;
   Fil f[2];         // нитка в каналі, кінчик у координаті до каретки
   bool tail = false;  // попередня нитка ще в трубці
   float tailEnd = 0;  // її хвіст, координата після каретки
@@ -121,7 +121,7 @@ int main() {
   for (float v : {1.f, 5.f, 18.7f}) {  // чотири заміни поспіль, порожній канал щоразу заправляють знову
     World w; w.first(0, 2000);
     w.reload(1, 2500);
-    assert(w.d.ch[1].state == State::Empty && w.f[1].tip > -63 && w.f[1].tip < -60);
+    assert(w.d.ch[1].state == State::Empty && w.f[1].tip > -54.5f && w.f[1].tip < -51.5f);
     for (int n = 0; n < 4; n++) {
       int now = n % 2;
       assert(w.d.now.active == now);
@@ -129,7 +129,7 @@ int main() {
       w.run(20, v); w.good(!now);
       w.put(now, 2500); w.button[now] = true; w.run(.1f, v); w.button[now] = false; w.run(8, v);
       w.good(!now);
-      assert(w.d.ch[now].state == State::Empty && w.f[now].tip > -63 && w.f[now].tip < -60);
+      assert(w.d.ch[now].state == State::Empty && w.f[now].tip > -54.5f && w.f[now].tip < -51.5f);
     }
     char b[60]; snprintf(b, 60, "4 заміни, нитка %.1f мм/с", v); w.show(b); assert(!w.sawSignal && w.notes == 4 && w.told.find("друк іде з котушки B") < w.told.find("друк іде з котушки A"));
   }
@@ -142,7 +142,7 @@ int main() {
     assert(w.told.find("резервної котушки немає") != std::string::npos && w.notes == (again ? 2 : 1));
   }
   { World w; w.put(0, 2000); w.put(1, 2000); w.button[0] = w.button[1] = true; w.run(30);  // обидві кнопки каналів тримають у порожній подавач
-    w.button[0] = w.button[1] = false; w.run(1); w.show("заправляють обидва канали разом"); assert(!w.clash && w.d.now.active == 0 && w.f[1].tip < -55); }
+    w.button[0] = w.button[1] = false; w.run(1); w.show("заправляють обидва канали разом"); assert(!w.clash && w.d.now.active == 0 && w.f[1].tip < -46.5f); }
   { World w; w.first(0, 2000); w.reload(1, 2500);  // B у резерві: ні кнопка, ні команда її далі не ведуть
     float x = w.f[1].tip; w.press(1, 5); assert(w.f[1].tip == x && w.d.automatic()); assert(w.d.move(1, 50, 10, w.in())); w.good(0); }
   { World w; w.first(0, 2000);  // нитку витягли назад: це не кінець котушки, B не рушає

@@ -7,11 +7,14 @@ part "Y-з'єднувач" {
   param half: count = 0 in 0..1 "Нижня або верхня половина"
   param bore: length = 2.5 mm in 2.2..3 mm "Діаметр каналу"
   param bend_r: length = 48.5 mm in 40..60 mm "Радіус вигину каналу"
-  // Розміри мікроперемикача D2F-01L. Для іншого поміряйте й змініть тут і в micro_switch.part
-  param sw_l: length = 12.8 mm in 12..14 mm "Довжина корпусу перемикача"
-  param sw_w: length = 5.8 mm in 5.4..6.6 mm "Товщина корпусу перемикача"
-  param hole_gap: length = 6.5 mm in 6..7.5 mm "Відстань між отворами перемикача"
-  param click_h: length = 6.8 mm in 6..9 mm "Від отворів до кінця важеля в мить клацання"
+  // Мікроперемикач KW11 із дугою. Для іншого важеля поміряйте й змініть тут і в micro_switch.part
+  param sw_w: length = 6.4 mm in 6..7 mm "Товщина корпусу перемикача"
+  param hole_gap: length = 9.5 mm in 9..10 mm "Відстань між отворами перемикача"
+  param tip_x: length = 15 mm in 14..15.2 mm "Від отвору біля осі важеля до верху дуги"
+  param tip_h: length = 10.7 mm in 10.2..12 mm "Від отворів до верху дуги в мить клацання"
+  param arc_open: length = 8 mm in 4..8 mm "Початок вікна в каналі перед верхом дуги"
+  let sn = sin(15 deg)
+  let cs = cos(15 deg)
   sketch plan on xy(34 mm) { outline = polygon([[-30 mm, -76 mm], [-30 mm, -96 mm], [-17 mm, -166 mm], [17 mm, -166 mm], [30 mm, -96 mm], [30 mm, -76 mm]], corner: 1.5 mm) }
   block = extrude(plan, 10 mm)
   // Плавні канали, щоб кінчик нової нитки не чіплявся
@@ -22,29 +25,30 @@ part "Y-з'єднувач" {
   // Лійки на вході
   entry_funnels = hole(block.back, at: [[25 mm, 40 mm], [-25 mm, 40 mm]], d: bore, depth: 3 mm, countersink_d: 7 mm)
   rod_sockets = hole(block.front, at: [[10 mm, 40 mm], [-10 mm, 40 mm]], d: 4.1 mm, depth: 5 mm)
-  // Датчики нитки: важіль мікроперемикача стоїть просто в каналі, нитка йде від його осі до вільного кінця.
-  // Перемикач вставляють знизу в гніздо і притискають двома гвинтами M2 до щічки, прорізи дають 2 мм регулювання
-  sketch cheek_plan on xy(35 mm) { c = rect(4.1 mm, sw_l + 1.2 mm, center: [-21.4 mm + sw_w / 2 + 0.05 mm, -85 mm]) + rect(4.1 mm, sw_l + 1.2 mm, center: [21.4 mm - sw_w / 2 - 0.05 mm, -85 mm]) + rect(4.1 mm, sw_l + 1.2 mm, center: [sw_w / 2 + 2.05 mm, -146 mm]) }
-  cheeks = extrude(cheek_plan, 8 mm, down: true)
-  sketch body_plan on xy(38.7 mm) { b = rect(sw_w + 0.4 mm, sw_l + 0.6 mm, center: [-23.4 mm, -85 mm]) + rect(sw_w + 0.4 mm, sw_l + 0.6 mm, center: [23.4 mm, -85 mm]) + rect(sw_w + 0.4 mm, sw_l + 0.6 mm, center: [0 mm, -146 mm]) }
-  switch_pockets = cut(body_plan, depth: 12 mm)
-  sketch lever_plan on xy(40 mm) { l = rect(3.6 mm, 11.5 mm, center: [-23.4 mm, -85.95 mm]) + rect(3.6 mm, 11.5 mm, center: [23.4 mm, -85.95 mm]) + rect(3.6 mm, 11.5 mm, center: [0 mm, -146.95 mm]) }
-  lever_slots = cut(lever_plan, depth: 3 mm)
-  // Розширення каналу біля кінця важеля, на обидва боки плавно звужується, щоб кінчик нитки не чіплявся
-  sketch window_plan on xy(41.3 mm) { w = polygon([[-24.02 mm, -81.5 mm], [-21.6 mm, -86 mm], [-21.6 mm, -91.7 mm], [-20.65 mm, -97 mm], [-22.8 mm, -97 mm], [-25.2 mm, -91.7 mm], [-25.2 mm, -86 mm], [-25.7 mm, -81.5 mm]]) + polygon([[24.02 mm, -81.5 mm], [21.6 mm, -86 mm], [21.6 mm, -91.7 mm], [20.65 mm, -97 mm], [22.8 mm, -97 mm], [25.2 mm, -91.7 mm], [25.2 mm, -86 mm], [25.7 mm, -81.5 mm]]) + polygon([[-0.9 mm, -142.5 mm], [-1.8 mm, -147 mm], [-1.8 mm, -152.7 mm], [-0.9 mm, -157.7 mm], [0.9 mm, -157.7 mm], [1.8 mm, -152.7 mm], [1.8 mm, -147 mm], [0.9 mm, -142.5 mm]]) }
-  windows = cut(window_plan, depth: 2.55 mm)
-  // Місце під головки гвинтів M2 і викрутку, відкрите до краю
-  sketch head_plan on xy(36.4 mm) { r = rect(5.6 mm, 11.6 mm, center: [-29.2 mm, -85 mm]) + rect(5.6 mm, 11.6 mm, center: [29.2 mm, -85 mm]) + rect(23 mm, 11.6 mm, center: [-14.5 mm, -146 mm]) }
-  head_room = cut(head_plan, depth: 12 mm)
+  // Датчики нитки: дуга важеля заходить у канал знизу, нитка йде від осі важеля до вільного кінця.
+  // Перемикач вставляють знизу в гніздо і притискають двома гвинтами M2 до щічки. A і B повернуто на 15 градусів уздовж каналу
+  sketch cheek_plan on xy(35 mm) { c = rect(4.1 mm, 21 mm, center: [-20.73 mm + (-sn) * (tip_x - 4.75 mm) + (-cs) * (-(sw_w / 2 + 2.15 mm)), -98.6 mm + (cs) * (tip_x - 4.75 mm) + (-sn) * (-(sw_w / 2 + 2.15 mm))], turn: 15 deg) + rect(4.1 mm, 21 mm, center: [20.73 mm + (sn) * (tip_x - 4.75 mm) + (cs) * (-(sw_w / 2 + 2.15 mm)), -98.6 mm + (cs) * (tip_x - 4.75 mm) + (-sn) * (-(sw_w / 2 + 2.15 mm))], turn: -15 deg) + rect(4.1 mm, 21 mm, center: [0 mm + (-1) * (-(sw_w / 2 + 2.15 mm)), -151.5 mm + (1) * (tip_x - 4.75 mm)], turn: 0 deg) }
+  cheeks = extrude(cheek_plan, 11.5 mm, down: true)
+  sketch body_plan on xy(38.3 mm) { b = rect(sw_w + 0.4 mm, 20.4 mm, center: [-20.73 mm + (-sn) * (tip_x - 4.75 mm), -98.6 mm + (cs) * (tip_x - 4.75 mm)], turn: 15 deg) + rect(sw_w + 0.4 mm, 20.4 mm, center: [20.73 mm + (sn) * (tip_x - 4.75 mm), -98.6 mm + (cs) * (tip_x - 4.75 mm)], turn: -15 deg) + rect(sw_w + 0.4 mm, 20.4 mm, center: [0 mm, -151.5 mm + (1) * (tip_x - 4.75 mm)], turn: 0 deg) }
+  switch_pockets = cut(body_plan, depth: 15 mm)
+  // Стеля вікна на висоті 40,7 мм не пускає дугу вище, тож кінчик нитки зустрічає її полого
+  sketch lever_plan on xy(40.7 mm) { l = rect(4.3 mm, arc_open + 4 mm, center: [-20.73 mm + (-sn) * ((arc_open - 4 mm) / 2), -98.6 mm + (cs) * ((arc_open - 4 mm) / 2)], turn: 15 deg) + rect(4.3 mm, arc_open + 4 mm, center: [20.73 mm + (sn) * ((arc_open - 4 mm) / 2), -98.6 mm + (cs) * ((arc_open - 4 mm) / 2)], turn: -15 deg) + rect(4.3 mm, arc_open + 4 mm, center: [0 mm, -151.5 mm + (1) * ((arc_open - 4 mm) / 2)], turn: 0 deg) }
+  lever_slots = cut(lever_plan, depth: 8 mm)
+  sketch window_plan on xy(40.7 mm) { w = polygon([[-23.05 mm, -87.5 mm], [-20.73 mm + (-sn) * (arc_open) + (-cs) * (-2.15 mm), -98.6 mm + (cs) * (arc_open) + (-sn) * (-2.15 mm)], [-20.73 mm + (-sn) * (-4 mm) + (-cs) * (-2.15 mm), -98.6 mm + (cs) * (-4 mm) + (-sn) * (-2.15 mm)], [-14.75 mm, -108.3 mm], [-16.05 mm, -109.2 mm], [-20.73 mm + (-sn) * (-4 mm) + (-cs) * (2.15 mm), -98.6 mm + (cs) * (-4 mm) + (-sn) * (2.15 mm)], [-20.73 mm + (-sn) * (arc_open) + (-cs) * (2.15 mm), -98.6 mm + (cs) * (arc_open) + (-sn) * (2.15 mm)], [-24.75 mm, -87.5 mm]]) + polygon([[23.05 mm, -87.5 mm], [20.73 mm + (sn) * (arc_open) + (cs) * (-2.15 mm), -98.6 mm + (cs) * (arc_open) + (-sn) * (-2.15 mm)], [20.73 mm + (sn) * (-4 mm) + (cs) * (-2.15 mm), -98.6 mm + (cs) * (-4 mm) + (-sn) * (-2.15 mm)], [14.75 mm, -108.3 mm], [16.05 mm, -109.2 mm], [20.73 mm + (sn) * (-4 mm) + (cs) * (2.15 mm), -98.6 mm + (cs) * (-4 mm) + (-sn) * (2.15 mm)], [20.73 mm + (sn) * (arc_open) + (cs) * (2.15 mm), -98.6 mm + (cs) * (arc_open) + (-sn) * (2.15 mm)], [24.75 mm, -87.5 mm]]) + polygon([[0.9 mm, -159.9 mm], [2.15 mm, -155.5 mm], [2.15 mm, arc_open - 151.5 mm], [0.9 mm, arc_open - 146.5 mm], [-0.9 mm, arc_open - 146.5 mm], [-2.15 mm, arc_open - 151.5 mm], [-2.15 mm, -155.5 mm], [-0.9 mm, -159.9 mm]]) }
+  windows = cut(window_plan, depth: 1.95 mm)
   // Пази тримають гайки M2 від прокручування
-  sketch nut_plan on xy(36.2 mm) { n = rect(5 mm, 4.2 mm, center: [-23.4 mm + sw_w / 2 + 4.95 mm, -85 mm + hole_gap / 2]) + rect(5 mm, 4.2 mm, center: [-23.4 mm + sw_w / 2 + 4.95 mm, -85 mm - hole_gap / 2]) + rect(5 mm, 4.2 mm, center: [23.4 mm - sw_w / 2 - 4.95 mm, -85 mm + hole_gap / 2]) + rect(5 mm, 4.2 mm, center: [23.4 mm - sw_w / 2 - 4.95 mm, -85 mm - hole_gap / 2]) + rect(5 mm, 4.2 mm, center: [sw_w / 2 + 4.95 mm, -146 mm + hole_gap / 2]) + rect(5 mm, 4.2 mm, center: [sw_w / 2 + 4.95 mm, -146 mm - hole_gap / 2]) }
+  sketch nut_plan on xy(33.4 mm) { n = rect(5 mm, 4.2 mm, center: [-20.73 mm + (-sn) * (tip_x) + (-cs) * (-(sw_w / 2 + 4.95 mm)), -98.6 mm + (cs) * (tip_x) + (-sn) * (-(sw_w / 2 + 4.95 mm))], turn: 15 deg) + rect(5 mm, 4.2 mm, center: [20.73 mm + (sn) * (tip_x) + (cs) * (-(sw_w / 2 + 4.95 mm)), -98.6 mm + (cs) * (tip_x) + (-sn) * (-(sw_w / 2 + 4.95 mm))], turn: -15 deg) + rect(5 mm, 4.2 mm, center: [0 mm + (-1) * (-(sw_w / 2 + 4.95 mm)), -151.5 mm + (1) * (tip_x)], turn: 0 deg) + rect(5 mm, 4.2 mm, center: [-20.73 mm + (-sn) * (tip_x - hole_gap) + (-cs) * (-(sw_w / 2 + 4.95 mm)), -98.6 mm + (cs) * (tip_x - hole_gap) + (-sn) * (-(sw_w / 2 + 4.95 mm))], turn: 15 deg) + rect(5 mm, 4.2 mm, center: [20.73 mm + (sn) * (tip_x - hole_gap) + (cs) * (-(sw_w / 2 + 4.95 mm)), -98.6 mm + (cs) * (tip_x - hole_gap) + (-sn) * (-(sw_w / 2 + 4.95 mm))], turn: -15 deg) + rect(5 mm, 4.2 mm, center: [0 mm + (-1) * (-(sw_w / 2 + 4.95 mm)), -151.5 mm + (1) * (tip_x - hole_gap)], turn: 0 deg) }
   nut_grooves = cut(nut_plan, depth: 12 mm)
-  sketch slot_plan_0 on yz(-15.4 mm) { s = slot(from: [-85 mm + hole_gap / 2, 38.4 mm - click_h], to: [-85 mm + hole_gap / 2, 40.4 mm - click_h], width: 2.3 mm) + slot(from: [-85 mm - hole_gap / 2, 38.4 mm - click_h], to: [-85 mm - hole_gap / 2, 40.4 mm - click_h], width: 2.3 mm) }
-  slots_0 = cut(slot_plan_0, depth: 6 mm)
-  sketch slot_plan_1 on yz(21.4 mm) { s = slot(from: [-85 mm + hole_gap / 2, 38.4 mm - click_h], to: [-85 mm + hole_gap / 2, 40.4 mm - click_h], width: 2.3 mm) + slot(from: [-85 mm - hole_gap / 2, 38.4 mm - click_h], to: [-85 mm - hole_gap / 2, 40.4 mm - click_h], width: 2.3 mm) }
-  slots_1 = cut(slot_plan_1, depth: 6 mm)
-  sketch slot_plan_2 on yz(8 mm) { s = slot(from: [-146 mm + hole_gap / 2, 38.4 mm - click_h], to: [-146 mm + hole_gap / 2, 40.4 mm - click_h], width: 2.3 mm) + slot(from: [-146 mm - hole_gap / 2, 38.4 mm - click_h], to: [-146 mm - hole_gap / 2, 40.4 mm - click_h], width: 2.3 mm) }
-  slots_2 = cut(slot_plan_2, depth: 6 mm)
+  // Прорізи під гвинти: 1,4 мм угору й униз від розрахункової висоти
+  frame side_a = place(origin: [-20.73 mm + (-cs) * (-(sw_w / 2 + 2.15 mm)), -98.6 mm + (-sn) * (-(sw_w / 2 + 2.15 mm)), 40 mm - tip_h], z: [cs, sn, 0], x: [-sn, cs, 0])
+  sketch slot_plan_a on side_a { s = slot(from: [tip_x, -1.4 mm], to: [tip_x, 1.4 mm], width: 2.3 mm) + slot(from: [tip_x - hole_gap, -1.4 mm], to: [tip_x - hole_gap, 1.4 mm], width: 2.3 mm) }
+  slots_a = cut(slot_plan_a, depth: 7 mm, both: true)
+  frame side_b = place(origin: [20.73 mm + (cs) * (-(sw_w / 2 + 2.15 mm)), -98.6 mm + (-sn) * (-(sw_w / 2 + 2.15 mm)), 40 mm - tip_h], z: [cs, -sn, 0], x: [sn, cs, 0])
+  sketch slot_plan_b on side_b { s = slot(from: [tip_x, -1.4 mm], to: [tip_x, 1.4 mm], width: 2.3 mm) + slot(from: [tip_x - hole_gap, -1.4 mm], to: [tip_x - hole_gap, 1.4 mm], width: 2.3 mm) }
+  slots_b = cut(slot_plan_b, depth: 7 mm, both: true)
+  frame side_c = place(origin: [0 mm + (-1) * (-(sw_w / 2 + 2.15 mm)), -151.5 mm, 40 mm - tip_h], z: [1, 0, 0], x: [0, 1, 0])
+  sketch slot_plan_c on side_c { s = slot(from: [tip_x, -1.4 mm], to: [tip_x, 1.4 mm], width: 2.3 mm) + slot(from: [tip_x - hole_gap, -1.4 mm], to: [tip_x - hole_gap, 1.4 mm], width: 2.3 mm) }
+  slots_c = cut(slot_plan_c, depth: 7 mm, both: true)
   screws = hole(block.top, at: [[0, -91 mm], [12 mm, -157 mm], [-12 mm, -157 mm]], d: 3.4 mm)
   seam = split(by: xy(40 mm), half: half)
   frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])

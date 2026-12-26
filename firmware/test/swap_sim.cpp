@@ -7,7 +7,7 @@
 
 struct World {
   Swapper s;
-  // Відстані вздовж каналу від спільного датчика: шестерні подавача -97, датчик каналу -67
+  // Відстані вздовж каналу від спільного датчика: шестерні подавача -97, датчик каналу -58.5
   float G = 1080;               // шестерні принтера, мм після спільного датчика
   bool spring = true;           // пружина відводить каретку назад
   bool haveNew = true, slips = false, oldSlips = false, sensorStuck = false, posOk = true;
@@ -17,13 +17,13 @@ struct World {
   int gears = 0;                // 0: беруть одразу, 1: лише з дотиском, 2: не беруть
   std::function<float(float)> pull = [](float) { return 5.f; };
 
-  float t = 0, p = 8, tail = -97 - 8 - 190, oldFed = 0, newFed = 0, tipF = -62, tipT = -62;
+  float t = 0, p = 8, tail = -97 - 8 - 190, oldFed = 0, newFed = 0, tipF = -53.5, tipT = -53.5;
   bool grabbed = false;
   float gap = 0, starve = 0, pmin = 99, pmax = 0, tChase = -1, tMeet = -1, tDone = -1, tSignal = -1, moved = 0;
   int backs = 0;
   float over = 0;               // скільки нитки принтер вштовхнув понад хід каретки
 
-  SwapIn in() const { return {tail + p < -67, haveNew && tipF >= -67, sensorStuck || (tail < G && tail + p < 0) || tipF >= 0, posOk, p / 16, oldFed, newFed}; }
+  SwapIn in() const { return {tail + p < -58.5, haveNew && tipF >= -58.5, sensorStuck || (tail < G && tail + p < 0) || tipF >= 0, posOk, p / 16, oldFed, newFed}; }
 
   void step(float dt) {
     float v = pull(t);
@@ -74,7 +74,7 @@ struct World {
   void warm() {
     if (warmed) return;
     warmed = true;
-    while (tail + p < -67) step(.002f);
+    while (tail + p < -58.5) step(.002f);
     t = 0; tSignal = -1;
   }
   bool warmed = false;
@@ -117,7 +117,7 @@ int main() {
   { World w; w.gears = 1; w.run(400); w.show("екструдер бере лише з дотиском"); assert(w.gap < 15 && w.s.state == Swap::Done && w.tSignal < 0); }
   { World w; w.gears = 2; w.run(500); w.show("екструдер не бере нитку"); assert(w.s.state == Swap::Press && w.tSignal > 0); }
   { World w; w.slips = true; w.run(200); w.show("мотор ковзає по нитці"); assert(w.s.state == Swap::NotReached); }
-  { World w; w.haveNew = false; w.run(400); w.show("другої котушки немає"); assert(w.s.state == Swap::WaitClear && w.s.signal && w.newFed == 0 && w.tSignal > 60 / 5); }
+  { World w; w.haveNew = false; w.run(400); w.show("другої котушки немає"); assert(w.s.state == Swap::WaitClear && w.s.signal && w.newFed == 0 && w.tSignal > 58.f / 5); }
   { World w; w.haveNew = false; w.pull = [&](float) { return w.tail > 100 && !w.haveNew ? 0.f : 5.f; }; w.run(100); w.haveNew = true; w.run(400); good(w, "другу котушку поставили на паузі"); }
   { World w; w.sensorStuck = true; w.run(700); w.show("спільний датчик не звільнився"); assert(w.newFed == 0 && w.s.signal); }
   { World w; w.pull = flow(18.7f); w.s.cfg.maxSpeed = 19.5f; w.run(300); w.show("45 мм³/с, а подача лише 19,5 мм/с"); assert(w.gap > 1 && w.s.late); }

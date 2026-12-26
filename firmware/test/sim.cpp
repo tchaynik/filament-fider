@@ -33,15 +33,15 @@ int main(){
   { Rig r; r.run(.2,0,false); r.run(.1,0,false,true); r.run(20,0,false); assert(r.f.state==State::NotLoaded && r.fed>=100 && r.fed<101); float f0=r.fed; r.run(.1,0,false,true); r.run(1,0,false); assert(r.f.state==State::Load && r.fed-f0>13); r.run(.1,0,false,true); f0=r.fed; r.run(5,0,false); assert(r.f.state==State::Empty && r.fed==f0); }
   { Rig r; r.run(.2,0,false); r.run(2,0,false,true); r.run(5,0,true,true); assert(r.f.state==State::Empty && r.fed<40); float f0=r.fed; r.run(.1,0); r.run(3,0,true,true); assert(r.f.state==State::Empty && r.fed==f0);
     r.run(.2,0,true,false,true,false); r.run(.1,0,true,true,true,false); r.run(1,0,true,false,true,false); assert(r.f.state==State::Load && r.fed>f0+10); }
-  // перша котушка: датчик каналу на 63 мм, спільний на 130, принтер на 1210. Каретка йде вперед лише від упору
+  // перша котушка: датчик каналу на 63 мм, спільний на 121.5, принтер на 1210. Каретка йде вперед лише від упору
   struct First { Feeder f; float fed=0, p=0; bool swapping=false, ok=true, lost=false; int foreign=0;
-    void run(float s, bool btn){ for(int i=0;i<s*500;i++){ f.swapping=swapping; float v=f.update(.002f,fed>=63,foreign||(!lost&&fed>=130),btn,ok,p/16,fed); if(!f.motorOn())v=0; fed+=v*.002f; p=fminf(16,fmaxf(0,fed-1210)); } } };
-  { First w; w.run(.2,false); w.run(.1,true); w.run(20,false); printf("перша котушка: %s, %.1f мм\n",name(w.f.state),w.fed); assert(w.f.state==State::Empty && w.fed>=130 && w.fed<132);
+    void run(float s, bool btn){ for(int i=0;i<s*500;i++){ f.swapping=swapping; float v=f.update(.002f,fed>=63,foreign||(!lost&&fed>=121.5f),btn,ok,p/16,fed); if(!f.motorOn())v=0; fed+=v*.002f; p=fminf(16,fmaxf(0,fed-1210)); } } };
+  { First w; w.run(.2,false); w.run(.1,true); w.run(20,false); printf("перша котушка: %s, %.1f мм\n",name(w.f.state),w.fed); assert(w.f.state==State::Empty && w.fed>=121.5f && w.fed<123.5f);
     float a=w.fed; w.run(5,true); assert(w.f.state==State::Load && w.fed>a+150); w.run(1,false); a=w.fed; assert(w.f.state==State::Ready); w.run(5,false); assert(w.fed==a); w.run(60,true); printf("дійшла до принтера: %s, каретка %.1f мм\n",name(w.f.state),w.p); assert(w.f.state==State::Ready && w.p>8 && w.p<14); a=w.fed; w.run(5,true); w.run(1,false); assert(w.fed-a<.5f && w.f.state==State::Ready); }
   { First w; w.run(.2,false); w.run(60,true); assert(w.f.state==State::Ready && w.p>8 && w.p<14); }  // кнопку не відпускали від початку
   { First w; w.swapping=true; w.run(.2,false); w.run(30,true); assert(w.f.state==State::Empty && w.fed>67 && w.fed<70); float a=w.fed; w.run(.1,false); w.run(5,true); assert(w.fed==a); }  // іде заміна
   { First w; w.run(.2,false); w.run(.1,true); while(w.fed<80) w.run(.002f,false); w.foreign=1; w.run(5,true); assert(w.f.state==State::Empty && w.fed<83); }  // у спільному з'явилась чужа нитка
-  { First w; w.lost=true; w.run(.2,false); w.run(.1f,true); w.run(30,false); assert(w.f.state==State::NotLoaded && w.fed<157); }  // не дійшла до спільного
+  { First w; w.lost=true; w.run(.2,false); w.run(.1f,true); w.run(30,false); assert(w.f.state==State::NotLoaded && w.fed<148.5f); }  // не дійшла до спільного
   // трубка заповнена. q: скільки нитки зайвої, понад 16 мм каретка стоїть на упорі. free: трубку знято, мотор каретку не рухає
   struct Tube { Feeder f; float q=11, fed=0, lack=0, lo=0, over=0; bool free=false, com=true, fil=true, sawRetract=false;
     float p()const{return q<0?0:q>16?16:q;}
@@ -74,7 +74,7 @@ int main(){
   { Tube w; w.feed(); w.f.setAutomatic(false); w.free=true; w.q=6; float a=w.fed; w.run(3,0,true); printf("знята трубка, кнопка 3 с: випущено %.0f мм\n",w.fed-a); assert(w.fed-a>50); a=w.fed; for(float q: {6.f,0.f,10.f,15.f}){ w.q=q; w.run(10,0); } assert(fabsf(w.fed-a)<3); a=w.fed; w.q=16; w.run(40,0); assert(a-w.fed>75 && a-w.fed<82); }
   // друга котушка в резерв і перша в порожню трубку: режим лишається або стає ручним
   { Rig r; r.f.automatic=true; r.run(.2,0,false); r.run(.1,0,false,true); r.run(1,0,false); r.run(3,0); assert(r.f.automatic && r.f.state==State::Empty); }
-  { First w; w.f.automatic=true; w.run(.2,false); w.run(.1,true); w.run(20,false); assert(!w.f.automatic && w.fed<132); }
+  { First w; w.f.automatic=true; w.run(.2,false); w.run(.1,true); w.run(20,false); assert(!w.f.automatic && w.fed<123.5f); }
   { First w; assert(!w.f.setAutomatic(true)); }
   // кнопки: дотик, утримання, обидві з різницею 0,15 с
   { Buttons b; int both=0, a=0, bb=0; auto go=[&](float s,bool x,bool y){for(int i=0;i<s*500;i++){both+=b.update(.002f,x,y); a+=b.a; bb+=b.b;}};
