@@ -22,7 +22,7 @@ try:
     with feeder.Feeder(port, log=False) as f:
         f.listen(0.3)  # датчики проходять фільтр
         assert f.send("status")["state_a"] == "EMPTY"
-        assert len(f.send("get")) == 19
+        assert len(f.send("get")) == 20
         assert f.send("set run 9")["run"]["value"] == 0.7  # межа струму діє
         for wrong in ("set nope 1", "feed 9999", "дурниця", "b status", "c feed 5", "b feed 100", "x" * 200):
             try:

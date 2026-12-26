@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <map>
 #include <string>
 #include "../feeder_bench/buttons.h"
 #include "../feeder_bench/config.h"
@@ -89,6 +90,10 @@ int main(){
     for(float y=-2;y<=14;y+=1){assert(c.position(h(y),h(y-12),x)); assert(x>=last); last=x;} assert(!c.position(1.65f,1.65f,x)); }
   { Config c; const Field&f=FIELDS[4]; assert(setField(c,f,"0,65")&&fabsf(c.runAmps-.65f)<1e-6f); assert(setField(c,f,"99")&&c.runAmps==.7f); for(auto t:{"","abc","1x","nan","inf"}) assert(!setField(c,f,t)); assert(c.runAmps==.7f);
     Config d; for(auto&g:FIELDS){float v=g.at(d);assert(v>=g.min&&v<=g.max);} assert(d.feed.jamMm==150); }
+  // старий спільний inv дістається обом моторам, а нові inva й invb його перекривають
+  { auto read=[](std::map<std::string,float> m){ Config c; loadFields(c,[&](const char*k,float no){auto i=m.find(k); return i==m.end()?no:i->second;}); return c; };
+    Config none=read({}), old=read({{"inv",1},{"run",.6f}}), mixed=read({{"inv",1},{"inva",0},{"invb",1}});
+    assert(!none.invertDir[0]&&!none.invertDir[1]); assert(old.invertDir[0]==1&&old.invertDir[1]==1&&old.runAmps==.6f); assert(!mixed.invertDir[0]&&mixed.invertDir[1]==1); }
   { Rig r; r.run(.2,0); r.go(); r.run(1,5); r.f.stop(); float a=r.fed; r.run(2,5); assert(r.fed==a && r.f.state==State::Empty); }
   // ручна подача: точна відстань у обидва боки, упор, кінець нитки, затор, каретки не видно
   for(float mm: {100.f,-30.f,0.5f}){ Rig r; r.run(.2,0); assert(!r.f.move(mm,20,true,r.fed)); r.p=2; r.run(10,mm>0?20:0); printf("feed %g: подано %.2f, %s\n",mm,r.fed,text(r.f.moveEnd)); assert(r.f.moveEnd==MoveEnd::Ok && fabsf(r.fed-mm)<.1f && r.f.state==State::Empty); }

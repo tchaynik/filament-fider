@@ -8,7 +8,7 @@ struct Config {
   Settings feed;
   float runAmps = 0.5f;   // стільки ж задає прошивка K1
   float holdAmps = 0.2f;
-  float invertDir = 0;    // 1, якщо крутить назад
+  float invertDir[2] = {0, 0};  // мотори A і B: 1, якщо крутить назад
   float mmPerRev = 6.9f;  // нитки за оберт мотора екструдера K1 (rotation_distance у прошивці K1)
   float stealth = 0;      // 1: StealthChop, лише в ньому видно навантаження. 0: SpreadCycle, як у K1
   float brightness = 20;  // індикатор, %
@@ -31,7 +31,8 @@ inline const Field FIELDS[] = {
     {"jam", "Хвіст або затор після, мм", 40, 500, 10, [](Config& c) -> float& { return c.feed.jamMm; }},
     {"run", "Струм мотора, А", 0.1f, 0.7f, 0.05f, [](Config& c) -> float& { return c.runAmps; }},
     {"hold", "Струм утримання, А", 0.05f, 0.5f, 0.05f, [](Config& c) -> float& { return c.holdAmps; }},
-    {"inv", "Зворотний напрямок (0 або 1)", 0, 1, 1, [](Config& c) -> float& { return c.invertDir; }},
+    {"inva", "Мотор A крутить навпаки (0 або 1)", 0, 1, 1, [](Config& c) -> float& { return c.invertDir[0]; }},
+    {"invb", "Мотор B крутить навпаки (0 або 1)", 0, 1, 1, [](Config& c) -> float& { return c.invertDir[1]; }},
     {"light", "Яскравість індикатора, %", 0, 100, 5, [](Config& c) -> float& { return c.brightness; }},
     {"full", "Каретка попереду: мотор стоїть", 0.55f, 0.75f, 0.01f, [](Config& c) -> float& { return c.feed.fullAt; }, false},
     {"hungry", "Каретка позаду: повна швидкість", 0.1f, 0.45f, 0.01f, [](Config& c) -> float& { return c.feed.hungryAt; }, false},
@@ -45,6 +46,13 @@ inline const Field FIELDS[] = {
     {"path", "Від виходу подавача до екструдера принтера, мм", 100, 5000, 10, [](Config& c) -> float& { return c.pathMm; }},
     {"siginv", "Сигнал принтеру навпаки (0 або 1)", 0, 1, 1, [](Config& c) -> float& { return c.signalInvert; }},
 };
+
+// get(ключ, значення, якщо такого ключа немає). До поділу на inva й invb був один inv на обидва мотори, його збережене значення лишається чинним.
+template <class Get>
+void loadFields(Config& c, Get get) {
+  c.invertDir[0] = c.invertDir[1] = get("inv", c.invertDir[0]);
+  for (const Field& f : FIELDS) f.at(c) = get(f.key, f.at(c));
+}
 
 // Приймає і крапку, і кому. Хибний текст не змінює значення, а завеликі числа обрізає.
 inline bool setField(Config& c, const Field& f, const char* text) {

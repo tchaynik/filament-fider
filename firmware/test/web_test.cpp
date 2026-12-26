@@ -172,6 +172,10 @@ void telegram() {
   assert(ok("tg token 123456789:TEST_TEST_TEST_TEST_TEST_TEST_TEST") && page("новий бот", "/log") && !page("TEST_", "/log"));
   assert(!ok("feed 9999") && ok("set speed 33") && page("Параметр speed: 33", "/log"));
   assert(post("/save", {{"speed", "31"}}) == 303 && post("/save", {{"speed", "31"}}) == 303 && page("Параметри: speed: 31 замість", "/log") && !page("разів: 2)</span></li><li><time>0 хв тому</time><b>admin, сторінка</b><span>Параметр ", "/log"));
+  // напрямок кожного мотора окремо: збереження однієї сторінки не чіпає іншого мотора
+  assert(post("/save", {{"inva", "0"}, {"invb", "1"}}) == 303 && web::config.invertDir[0] == 0 && web::config.invertDir[1] == 1 && page("invb: 1 замість 0", "/log"));
+  assert(page("Мотор A крутить навпаки", "/settings") && page("<select name=invb><option value=0>Ні<option value=1 selected>", "/settings") && page("<select name=inva><option value=0>Ні<option value=1>", "/settings"));
+  assert(post("/save", {{"invb", "0"}}) == 303 && web::config.invertDir[1] == 0);
   assert(ok("user pass eva topsecret") && page("Змінити пароль користувача eva", "/log") && !page("topsecret", "/log"));
   for (int i = 0; i < 200; i++) journal::add(Via::Telegram, "id 7", "Команда /pause", "невідома людина");
   assert(page("разів: 200", "/log") && page("tanya", "/log"));

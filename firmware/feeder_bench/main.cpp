@@ -80,7 +80,7 @@ float fedMm(int i) { return stepsPerMm ? motors[i].base + motors[i].count / step
 // Лише коли мотор стоїть.
 void setDir(int i, int dir) {
   motors[i].dir = dir;
-  digitalWrite(PIN_DIR[i], (config.invertDir > 0.5f) != (dir < 0) ? HIGH : LOW);
+  digitalWrite(PIN_DIR[i], (config.invertDir[i] > 0.5f) != (dir < 0) ? HIGH : LOW);
 }
 
 bool applyDriver(int i) {
@@ -97,7 +97,7 @@ void applyDrivers() {
 }
 
 void load() {
-  for (const Field& f : FIELDS) f.at(config) = store.getFloat(f.key, f.at(config));
+  loadFields(config, [](const char* key, float missing) { return store.getFloat(key, missing); });
   char ssid[33], pass[64], host[33];
   if (store.getString("wssid", ssid, sizeof ssid) && store.getString("wpass", pass, sizeof pass)) setNet(net, store.getBool("wclient"), ssid, pass);
   if (store.getString("whost", host, sizeof host)) setHost(net, host);
