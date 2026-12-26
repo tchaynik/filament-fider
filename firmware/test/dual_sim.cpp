@@ -13,9 +13,9 @@ struct World {
   std::string told;  // усі сповіщення поспіль
   int notes = 0;
   // Нитка: кінчик і хвіст, мм від датчика C. Координата до каретки = після каретки + p.
-  // Шестерні каналу -97, датчик каналу -58.5, шестерні принтера G.
+  // Шестерні каналу -103.5, датчик каналу -58.5, шестерні принтера G.
   struct Fil { bool here = false; float tip = 0, len = 0; };
-  static constexpr float G = 1080, GEAR = -97, SENSE = -58.5f;
+  static constexpr float G = 1080, GEAR = -103.5f, SENSE = -58.5f;
   Fil f[2];         // нитка в каналі, кінчик у координаті до каретки
   bool tail = false;  // попередня нитка ще в трубці
   float tailEnd = 0;  // її хвіст, координата після каретки
@@ -163,7 +163,7 @@ int main() {
     w.noHall = true; w.run(1); assert(w.d.speed[0] == 0 && w.d.signal && w.d.swap.fault()); w.run(3); assert(w.notes == 1 && w.told.find("каретку не видно") != std::string::npos);
     w.noHall = false; w.d.setAutomatic(false, w.in()); w.run(.1f); assert(!w.d.setAutomatic(true, w.in())); w.run(5, 5); w.good(0); }
   { World w; w.first(0, 2000); w.reload(1, 2500); w.noC = true; w.run(5, 5); assert(w.d.ch[0].state == State::Feed);  // датчик C від'єднався: B не рушає, принтеру сигнал
-    float x = w.f[1].tip; while (w.f[0].here) w.step(5); w.run(10, 5); w.show("датчик C від'єднано"); assert(w.notes == 1 && w.told.find("датчик C") != std::string::npos); assert(!w.d.automatic() && w.f[1].tip == x && w.d.signal); }
+    float x = w.f[1].tip; while (w.f[0].here) w.step(5); w.run(14, 5); w.show("датчик C від'єднано"); assert(w.notes == 1 && w.told.find("датчик C") != std::string::npos); assert(!w.d.automatic() && w.f[1].tip == x && w.d.signal); }
   { World w; w.d.ready[0] = w.d.ready[1] = false; w.noHall = true; w.button[0] = true; w.run(5); assert(!w.d.motorOn(0) && w.d.setAutomatic(true, w.in())); }  // гола плата
   { World w; w.noA = w.noB = w.noC = true;  // жодного кінцевика: мотор веде лише кнопка, автоматика не вмикається
     w.put(0, 2000); w.button[0] = true; w.run(20); assert(w.d.speed[0] > 0 && w.fed[0] > 250); w.button[0] = false; w.run(.1f); assert(w.d.speed[0] == 0 && w.d.ch[0].state == State::Empty);

@@ -259,10 +259,10 @@ class Feeder {
   }
 
   static constexpr float BLIND_MM = 50, MOVE_MM = 500;
-  static constexpr float GEAR_TO_SENSOR = 30;  // мм, за моделлю, виміряти
+  static constexpr float GEAR_TO_SENSOR = 45;  // мм, за моделлю, виміряти
   static constexpr float LOAD_MM = 100;        // стільки можна подати, доки датчик не бачить нитки
   static constexpr float RESERVE_MM = 5;       // стільки після датчика, щоб нитка лежала на ньому надійно
-  static constexpr float TO_COMMON_MM = 58.5f;    // від датчика каналу до спільного, за моделлю, виміряти
+  static constexpr float TO_COMMON_MM = 58.5f;  // від датчика каналу до спільного, за моделлю, виміряти
   static constexpr float LOST_MM = 25;         // стільки понад відстань, а датчик не спрацював: нитка не дійшла
   static constexpr float START_MM = 60;        // стільки штовхати, доки каретка не пішла вперед
   static constexpr float FRONT_S = 1;          // стільки стояти на передньому упорі до ретракту

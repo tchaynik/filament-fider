@@ -7,7 +7,7 @@
 
 struct World {
   Swapper s;
-  // Відстані вздовж каналу від спільного датчика: шестерні подавача -97, датчик каналу -58.5
+  // Відстані вздовж каналу від спільного датчика: шестерні подавача -103.5, датчик каналу -58.5
   float G = 1080;               // шестерні принтера, мм після спільного датчика
   bool spring = true;           // пружина відводить каретку назад
   bool haveNew = true, slips = false, oldSlips = false, sensorStuck = false, posOk = true;
@@ -17,7 +17,7 @@ struct World {
   int gears = 0;                // 0: беруть одразу, 1: лише з дотиском, 2: не беруть
   std::function<float(float)> pull = [](float) { return 5.f; };
 
-  float t = 0, p = 8, tail = -97 - 8 - 190, oldFed = 0, newFed = 0, tipF = -53.5, tipT = -53.5;
+  float t = 0, p = 8, tail = -103.5 - 8 - 190, oldFed = 0, newFed = 0, tipF = -53.5, tipT = -53.5;
   bool grabbed = false;
   float gap = 0, starve = 0, pmin = 99, pmax = 0, tChase = -1, tMeet = -1, tDone = -1, tSignal = -1, moved = 0;
   int backs = 0;
@@ -36,14 +36,14 @@ struct World {
     float a = s.oldSpeed * dt, b = s.newSpeed * dt, d = v * dt;
     oldFed += a; newFed += b;
 
-    if (tail + p < -97) {                       // хвіст ще в шестернях старого каналу
+    if (tail + p < -103.5) {                       // хвіст ще в шестернях старого каналу
       float np = p + (oldSlips ? 0 : a) - d;
       if (np < 0) { starve -= np; if (oldSlips) d += np; np = 0; }
       if (np > 16) { over += np - 16; np = 16; }
       tail += d; p = np;
     } else if (tailIn) { tail += d; if (spring && tipF <= 0) p = fmaxf(0, p - 50 * dt); }
     tailIn = tail < G;
-    if (tail + p >= -97 && s.state >= Swap::Chase) {
+    if (tail + p >= -103.5 && s.state >= Swap::Chase) {
       if (!tailIn && !grabbed) gap += fmaxf(d, 0);
       if (!slips) tipF += b;
       if (tipF > blockY) tipF = blockY;

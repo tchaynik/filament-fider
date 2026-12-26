@@ -81,8 +81,8 @@ int main(){
     go(.1f,true,false); go(.5f,false,false); assert(a==1 && !bb && !both); a=0; go(1,true,false); go(1,true,true); assert(a>700 && bb>300 && !both); go(1,false,false); a=bb=0;
     for(int i=1;i<3;i++){ go(.15f,true,false); go(1,true,true); go(.3f,false,true); go(1,false,false); assert(both==i && !a && !bb); } }
   { First w; w.ok=false; w.run(.2,false); w.run(30,true); assert(w.f.motorOn() && w.fed>200); w.run(.3,false); float f0=w.fed; w.run(5,false); assert(w.fed==f0 && w.f.speed==0); }  // без каретки: лише поки тримають
-  // хвіст вийшов із шестерень: мотор крутиться вхолосту, поки принтер тягне останні 30 мм до датчика
-  for(float pull: {.2f,1.f,5.f,18.7f}){ Rig r; r.run(.2,0); r.go(); r.run(30,pull); r.jam=true; r.run(30/pull,pull); State mid=r.f.state; r.run(.2,pull,false); printf("хвіст за %.1f мм/с: %s, потім %s\n",pull,name(mid),name(r.f.state)); assert(r.f.state==State::Done); assert(mid==State::Tail || mid==State::Feed); }
+  // хвіст вийшов із шестерень: мотор крутиться вхолосту, поки принтер тягне останні 45 мм до датчика
+  for(float pull: {.2f,1.f,5.f,18.7f}){ Rig r; r.run(.2,0); r.go(); r.run(30,pull); r.jam=true; r.run(45/pull,pull); State mid=r.f.state; r.run(.2,pull,false); printf("хвіст за %.1f мм/с: %s, потім %s\n",pull,name(mid),name(r.f.state)); assert(r.f.state==State::Done); assert(mid==State::Tail || mid==State::Feed); }
   { Rig r; r.run(.2,0); r.go(); r.run(30,5); r.jam=true; r.run(6,5); assert(r.f.state==State::Tail); r.jam=false; r.run(3,5); assert(r.f.state==State::Feed); }  // мотор прослизнув і знову взяв
   { Rig r; r.run(.2,0); r.go(); r.run(1,5); r.run(.02,5,false); r.run(1,5); assert(r.f.state==State::Feed); r.run(1,5,true,false,false); assert(r.f.state==State::NoSensor);}
   { Carriage c; float last=-1,x; auto h=[](float d){return 1.65f+.9f*powf(1+d*d/16,-1.5f);}; c.ratio(h(-2),h(-14),c.atRear); c.ratio(h(14),h(2),c.atFront);
